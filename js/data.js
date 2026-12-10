@@ -282,11 +282,16 @@ const EXPERIENCE = [
     {
     company: "Human Factors Lab H_da",
     url: "https://design.h-da.de/forschung/human-factors-lab",
-    role: "Research Assistant/Lab Supervisor",
+    role: "Tech Supervisor & Project Assistant",
     period: "October 2026 - Present",
     description:
       "The Human Factors Lab in the Department of Design at Hochschule Darmstadt researches digital technologies and their use in human needs related contexts. Ergonomics, usability engineering, user experience design and human-robot collaboration are disciplines related to human cognitive and physical characteristics.",
-      
+    points: [
+      "Maintain and manage VR headsets, professional cameras, motion capture suits, and other lab equipment across multiple product varieties",
+      "Maintain electronics equipment, including microcontrollers, sensors, and individual components used for prototyping",
+      "Support students with coding and 3D real-time rendering using various tools and software",
+      "Assist with interaction design for XR equipment and guide students through electronics and electronics experiments",
+    ]
   },
   {
     company: "Go360",
@@ -333,7 +338,7 @@ const SKILLS = [
   },
   {
     group: "Hardware",
-    items: ["Basic Arduino & electronics"],
+    items: ["Arduino & electronics"],
   },
 ];
 

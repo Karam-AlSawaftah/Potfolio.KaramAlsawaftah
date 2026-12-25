@@ -570,16 +570,16 @@ addEventListener("resize", () => {
    screen pixels and push it out of any content rectangle — the same idea as
    the cursor push, but done in 2D screen space against the DOM layout. */
 const AVOID_SELECTOR = [
-  ".hero-inner", ".about-text", ".section-head", ".group-head",
-  ".project-card", ".xp-item", ".edu-item", ".skill-group",
+  ".hero-inner", ".about-text", ".section-head", ".category-blurb", ".sub-title",
+  ".project-card", ".project-row", ".xp-item", ".edu-item", ".skill-group",
   ".lang-item", ".contact-card",
 ].join(",");
 // What front ducks may never cover. In the hero that's the actual text, photo
 // and buttons, so they can still drift over the empty parts of its panel.
 const COVER_SELECTOR = [
   "#hero-role", "#hero-name", "#hero-tagline", "#hero-location",
-  ".hero .btn", ".hero-portrait", ".about-text", ".section-head", ".group-head",
-  ".pill", ".project-card", ".xp-item", ".info-col", ".contact-card", ".site-footer",
+  ".hero .btn", ".hero-portrait", ".about-text", ".section-head", ".category-blurb",
+  ".sub-title", ".pill", ".project-card", ".project-row", ".xp-item", ".info-col", ".contact-card", ".site-footer",
 ].join(",");
 
 // Rects are measured in page coordinates now and then, and only shifted by the
@@ -808,7 +808,7 @@ function screenCircle(duck) {
 
 // Real controls keep their clicks, and ducks hidden behind solid panels don't count.
 const DUCK_BLOCKERS = [
-  "a", "button", "input", "video", ".site-header", ".project-card", ".xp-item", ".edu-item",
+  "a", "button", "input", "video", ".site-header", ".project-card", ".project-row", ".xp-item", ".edu-item",
   ".skill-group", ".lang-item", ".contact-card", ".hero-portrait", ".secret-panel", ".modal-backdrop",
 ].join(",");
 

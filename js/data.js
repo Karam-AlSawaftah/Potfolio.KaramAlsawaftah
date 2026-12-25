@@ -33,30 +33,35 @@ const SITE = {
 };
 
 /* ------------------------------------------------------------
-   PROJECT CATEGORIES — order here controls order on the page.
-   Add a new category object and give projects its id.
+   PROJECT CATEGORIES — each one becomes a filter button, in this order.
+   `short` labels its cards. Add an object here and give projects its id.
    ------------------------------------------------------------ */
 const CATEGORIES = [
   {
     id: "commercial",
     label: "Commercial Projects",
+    short: "Commercial",
     blurb: "Shipped, client-facing work developed professionally in industry.",
   },
   {
     id: "university",
     label: "University Projects",
+    short: "University",
     blurb:
       "Projects built during my Expanded Realities studies at Darmstadt University of Applied Sciences.",
   },
   {
     id: "personal",
     label: "Personal Projects",
+    short: "Personal",
     blurb: "Prototypes, jams and experiments made to explore new ideas fast.",
   },
 ];
 
 /* ------------------------------------------------------------
-   PROJECTS — copy any object, edit it, done.
+   PROJECTS — copy any object, edit it, done. Their order here is their order
+   on the page. Projects with an `image` get a card; those without one are
+   listed under "Other projects" until they have a picture.
    Fields:
      id         unique slug, no spaces — also the shareable link: yoursite/#id
                 opens that project directly
@@ -64,7 +69,8 @@ const CATEGORIES = [
      badge      short tech tag shown on the card (VR / AR / MR ...)
      role       what YOU did on it
      timeframe  optional string
-     image      optional path to a thumbnail; omit for a styled placeholder
+     featured   optional: true gives the card the full width of the page
+     image      path to the card's picture; without one, see above
      imageFocus optional: which height of a tall picture the card shows,
                 from "0%" (top) to "100%" (bottom); the middle if omitted
      preview    optional: what the card shows while the mouse is over it —
@@ -97,6 +103,7 @@ const PROJECTS = [
     id: "the-blu-expedition-taiwan",
     category: "commercial",
     badge: "Free-Roam VR",
+    featured: true,
     title: "The Blu: Expedition Taiwan",
     role: "Technical Artist — Go360",
     timeframe: "2025 — 2026",
@@ -121,6 +128,32 @@ const PROJECTS = [
        { type: "image",   src: "public/Images/Wevr_TheBlu-lab.webp", alt: "Dive Lab" },
        { type: "youtube", url: "https://youtu.be/dK7bl96GGmE?si=4XTELTsHOHCLQuyp", title: "Trailer" },
      ],
+  },
+  {
+    id: "ARVI",
+    category: "university",
+    title: "ARVI — Autonomous Robotic Virtual Intelligence",
+    image: "public/Images/ARVI.webp",
+    imageFocus: "45%", // the face, just below the poster title
+    preview: "public/Videos/previews/ARVI.mp4",
+    badge: "MR",
+    role: "MR Developer",
+    summary:
+      "A mixed reality AI companion, built for our sixth-semester project, that interacts with the user in their physical space. The project explores how AI can be integrated into the identity of the AVRD course, creating a virtual friend that responds to the user's environment and actions. Answering questions, providing information, and engaging in playful interactions, the AI companion enhances the user's experience of mixed reality.",
+    highlights: [
+      "Brought AI into mixed reality, creating a virtual companion that interacts with the user in their physical space",
+      "Made use of passthrough and spatial awareness to create a more immersive and interactive experience",
+    ],
+    tech: ["Unity", "Mixed Reality", "Passthrough", "OpenXR"],
+    links: [{
+        label: "Watch the Trailer",
+        url: "https://youtu.be/5-wy2LQBra0?si=IZQnGaoxLJqkGC4P",
+      },],
+    media: [
+      { type: "image",   src: "public/Images/ARVI.webp", alt: "ARVI Poster"},
+      { type: "youtube", url: "https://youtu.be/5-wy2LQBra0?si=IZQnGaoxLJqkGC4P", title: "ARVI Trailer" },
+      { type: "video", src: "public/Videos/ARVI_Interactions.mp4", poster: "public/Images/ARVI_Interactions_poster.webp", title: "ARVI Interactions" }
+    ],
   },
   {
     id: "beyond-the-bones",
@@ -173,39 +206,13 @@ const PROJECTS = [
     role: "MR Developer",
     image: "public/Images/MR_Pong.webp",
     summary:
-      "A mixed reality pong game exploring interactive MR mechanics and spatial gameplay. The classic arcade formula is rebuilt around the player's real room — walls, furniture and physical space become part of the playfield.",
+      "A mixed reality experiment for a university course, where players juggle a virtual ping pong ball in their own room. We planned to build it out with arcade-style mechanics and roguelike elements.",
     highlights: [
-      "Explored passthrough-based MR mechanics and spatial gameplay",
-      "Prototyped interactions that blend virtual play with the physical room",
+      "Explored passthrough-based MR mechanics through one simple challenge: keep the ball in the air",
+      "Prototyped interactions that blend a virtual ball with the physical room",
     ],
     tech: ["Unity", "Mixed Reality", "Passthrough", "OpenXR"],
     links: [],
-  },
-   {
-    id: "ARVI",
-    category: "university",
-    title: "ARVI — Autonomous Robotic Virtual Intelligence",
-    image: "public/Images/ARVI.webp",
-    imageFocus: "42.5%", // the face, just below the poster title
-    preview: "public/Videos/previews/ARVI.mp4",
-    badge: "MR",
-    role: "MR Developer",
-    summary:
-      "A mixed reality AI companion, built for our sixth-semester project, that interacts with the user in their physical space. The project explores how AI can be integrated into the identity of the AVRD course, creating a virtual friend that responds to the user's environment and actions. Answering questions, providing information, and engaging in playful interactions, the AI companion enhances the user's experience of mixed reality.",
-    highlights: [
-      "Brought AI into mixed reality, creating a virtual companion that interacts with the user in their physical space",
-      "Made use of passthrough and spatial awareness to create a more immersive and interactive experience",
-    ],
-    tech: ["Unity", "Mixed Reality", "Passthrough", "OpenXR"],
-    links: [{
-        label: "Watch the Trailer",
-        url: "https://youtu.be/5-wy2LQBra0?si=IZQnGaoxLJqkGC4P",
-      },],
-    media: [
-      { type: "image",   src: "public/Images/ARVI.webp", alt: "ARVI Poster"},
-      { type: "youtube", url: "https://youtu.be/5-wy2LQBra0?si=IZQnGaoxLJqkGC4P", title: "ARVI Trailer" },
-      { type: "video", src: "public/Videos/ARVI_Interactions.mp4", poster: "public/Images/ARVI_Interactions_poster.webp", title: "ARVI Interactions" }
-    ],
   },
   {
     id: "WebXR-Elective-Project",
@@ -364,11 +371,11 @@ const SKILLS = [
    LANGUAGES
    ------------------------------------------------------------ */
 const LANGUAGES = [
-  { name: "Arabic", level: "Native", detail: "Native Arabic speaker" },
+  { name: "Arabic", level: "Native" },
   {
     name: "English",
     level: "Bilingual · C1",
     detail: "IELTS Band 7.5 · CEFR C1",
   },
-  { name: "German", level: "B1", detail: "German language level B1" },
+  { name: "German", level: "B1" },
 ];

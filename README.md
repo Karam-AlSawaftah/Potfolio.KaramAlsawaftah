@@ -21,7 +21,8 @@ Everything lives in `js/data.js`:
 
 - **Add a project** — copy any object in the `PROJECTS` array and edit it.
   Set `category` to `commercial`, `university` or `personal`.
-  Add an `image: "path/to/screenshot.jpg"` field to replace the generated placeholder art.
+  With an `image: "path/to/screenshot.webp"` it gets a card; without one it is a line under
+  "Other projects". `featured: true` makes the card full width. File order is page order.
 - **Card preview** — add `preview: "path"` to a project to show a short silent clip
   (or a second picture) while the mouse is over its card. To cut one from a video:
   `ffmpeg -ss 0 -t 7 -i in.mp4 -an -map_metadata -1 -vf "scale=720:-2,fps=30" -crf 27 -pix_fmt yuv420p -movflags +faststart public/Videos/previews/name.mp4`

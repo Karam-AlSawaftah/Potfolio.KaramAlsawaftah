@@ -23,16 +23,6 @@
     return ul;
   }
 
-  // Deterministic placeholder art per project (used when no image is set)
-  function placeholderArt(project, index) {
-    const hues = [45, 8, 28, 0, 52, 16];
-    const hue = hues[index % hues.length];
-    const art = el("div", "card-art");
-    art.style.setProperty("--art-hue", hue);
-    art.appendChild(el("span", "card-art-badge", project.badge || "XR"));
-    return art;
-  }
-
   /* ---------- project detail modal ---------- */
 
   // Pull the 11-char video id out of any common YouTube URL (or accept a bare id).
@@ -212,7 +202,7 @@
 
     const scroll = el("div", "modal-scroll");
     const head = el("div", "modal-head");
-    const badge = el("span", "modal-badge");
+    const badge = el("span", "badge modal-badge");
     const title = el("h3", "modal-title");
     title.id = "project-modal-title";
     const role = el("p", "modal-role");
@@ -421,7 +411,7 @@
     } else if (projectModalApi.current() !== project) {
       const card = document.getElementById(project.id);
       card.scrollIntoView({ block: "center", behavior: "instant" }); // land on it after closing
-      projectModalApi.open(project, card);
+      projectModalApi.open(project, $(".project-link", card));
     }
   }
 
@@ -517,8 +507,9 @@
       const over =
         Math.abs(x) <= 0.5 && Math.abs(y) <= 0.5 && !document.body.classList.contains("modal-open");
       if (!over) pointer = null;
-      springs["--tilt-x"].target = over ? -y * 2 * MAX_TILT : 0;
-      springs["--tilt-y"].target = over ? x * 2 * MAX_TILT : 0;
+      const max = MAX_TILT * Math.min(1, 500 / card.offsetWidth); // a wide card swings further per degree
+      springs["--tilt-x"].target = over ? -y * 2 * max : 0;
+      springs["--tilt-y"].target = over ? x * 2 * max : 0;
       springs["--lift"].target = over ? LIFT : 0;
     }
 
@@ -636,43 +627,54 @@
       if (e.pointerType === "mouse") start();
     });
     card.addEventListener("pointerleave", stop);
-    card.addEventListener("focus", () => {
-      if (card.matches(":focus-visible")) start();
+    card.addEventListener("focusin", (e) => {
+      if (e.target.matches(".project-link:focus-visible")) start();
     });
-    card.addEventListener("blur", stop);
+    card.addEventListener("focusout", stop);
     card.addEventListener("click", stop); // the popup takes over
   }
 
-  function renderProjectCard(project, index) {
+  /* A project's title is a real link to its popup. CSS stretches it over the
+     whole card, so the card is clickable everywhere, while screen readers and
+     the keyboard meet one plain link — with any other links beside it, not
+     inside it. Ctrl/Cmd-click opens the project in a new tab. */
+  function projectTitle(project, className) {
+    const heading = el("h3", className);
+    const link = el("a", "project-link", project.title);
+    link.href = `#${encodeURIComponent(project.id)}`;
+    link.setAttribute("aria-haspopup", "dialog");
+    link.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      openProject(project, link);
+    });
+    heading.appendChild(link);
+    return heading;
+  }
+
+  function categoryOf(project) {
+    return CATEGORIES.find((c) => c.id === project.category);
+  }
+
+  function renderProjectCard(project) {
     const card = el("article", "project-card");
     card.id = project.id;
 
-    if (project.image) {
-      // Wrap the thumbnail so the badge can overlay it (same as placeholder art).
-      const art = el("div", "card-art card-art--image");
-      const img = el("img", "card-art-img");
-      img.src = project.image;
-      img.alt = project.title;
-      img.loading = "lazy";
-      if (project.imageFocus) img.style.objectPosition = `50% ${project.imageFocus}`;
-      art.appendChild(img);
-      art.appendChild(el("span", "card-art-badge", project.badge || "XR"));
-      card.appendChild(art);
-    } else {
-      card.appendChild(placeholderArt(project, index));
-    }
-
-    if (project.preview) {
-      setupCardPreview(card, card.querySelector(".card-art"), project.preview);
-    }
+    const art = el("div", "card-art");
+    const img = el("img", "card-art-img");
+    img.src = project.image;
+    img.alt = ""; // the title right below says the same
+    img.loading = "lazy";
+    if (project.imageFocus) img.style.objectPosition = `50% ${project.imageFocus}`;
+    art.appendChild(img);
+    art.appendChild(el("span", "badge card-art-badge", project.badge || "XR"));
+    card.appendChild(art);
+    if (project.preview) setupCardPreview(card, art, project.preview);
 
     const body = el("div", "card-body");
-
-    const top = el("div", "card-top");
-    top.appendChild(el("h4", "card-title", project.title));
-    if (project.timeframe) top.appendChild(el("span", "card-time", project.timeframe));
-    body.appendChild(top);
-
+    const meta = [categoryOf(project).short, project.timeframe].filter(Boolean).join(" · ");
+    body.appendChild(el("p", "card-meta", meta));
+    body.appendChild(projectTitle(project, "card-title"));
     if (project.role) body.appendChild(el("p", "card-role", project.role));
     // Card shows a clamped teaser only; the full summary + highlights live in the modal.
     body.appendChild(el("p", "card-summary", project.summary));
@@ -688,59 +690,48 @@
         a.href = link.url;
         a.target = "_blank";
         a.rel = "noreferrer noopener";
-        a.addEventListener("click", (e) => e.stopPropagation()); // follow the link, don't open the modal
         linkRow.appendChild(a);
       });
       body.appendChild(linkRow);
     }
 
-    body.appendChild(el("span", "card-more", "View details →"));
+    const more = el("span", "card-more", "View details →");
+    more.setAttribute("aria-hidden", "true"); // a visual hint; the title is the link
+    body.appendChild(more);
 
     card.appendChild(body);
-
-    // The whole card opens the project's detail modal.
-    card.tabIndex = 0;
-    card.setAttribute("role", "button");
-    card.setAttribute("aria-haspopup", "dialog");
-    card.setAttribute("aria-label", `View details for ${project.title}`);
-    card.addEventListener("click", () => openProject(project, card));
-    card.addEventListener("keydown", (e) => {
-      if (e.target !== card) return; // ignore keys from inner links
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        openProject(project, card);
-      }
-    });
-
     setupCardTilt(card);
     return card;
   }
 
+  // One line in the "Other projects" list, for projects without a picture.
+  function renderProjectRow(project) {
+    const row = el("li", "project-row");
+    row.id = project.id;
+    const text = el("div", "row-text");
+    text.appendChild(projectTitle(project, "row-title"));
+    const meta = [categoryOf(project).short, project.role].filter(Boolean).join(" · ");
+    text.appendChild(el("p", "row-meta", meta));
+    row.appendChild(text);
+    if (project.badge) row.appendChild(el("span", "badge", project.badge));
+    const arrow = el("span", "row-arrow", "→");
+    arrow.setAttribute("aria-hidden", "true");
+    row.appendChild(arrow);
+    return row;
+  }
+
   function renderProjects() {
-    const container = $("#project-groups");
-    let cardIndex = 0;
-
-    CATEGORIES.forEach((category) => {
-      const projects = PROJECTS.filter((p) => p.category === category.id);
-      if (!projects.length) return; // empty categories simply don't render
-
-      const group = el("section", "project-group");
-      group.id = `cat-${category.id}`;
-
-      const head = el("div", "group-head");
-      head.appendChild(el("h3", "group-title", category.label));
-      if (category.blurb) head.appendChild(el("p", "group-blurb", category.blurb));
-      group.appendChild(head);
-
-      const grid = el("div", "project-grid");
-      projects.forEach((p) => grid.appendChild(renderProjectCard(p, cardIndex++)));
-      group.appendChild(grid);
-
-      container.appendChild(group);
+    const grid = $("#project-grid");
+    const list = $("#project-list");
+    const entries = PROJECTS.map((project) => {
+      const node = project.image ? renderProjectCard(project) : renderProjectRow(project);
+      (project.image ? grid : list).appendChild(node);
+      return { project, node };
     });
 
     // category filter pills
     const pills = $("#category-pills");
+    const blurb = $("#category-blurb");
     const buttons = [];
     function addPill(id, label, count) {
       const btn = el("button", "pill", label);
@@ -752,14 +743,24 @@
     }
     function select(id) {
       buttons.forEach((b) => b.btn.setAttribute("aria-pressed", String(b.id === id)));
-      container.querySelectorAll(".project-group").forEach((group) => {
-        group.hidden = id !== "all" && group.id !== `cat-${id}`;
+      entries.forEach((e) => (e.node.hidden = id !== "all" && e.project.category !== id));
+
+      // two cards per row; an odd one out at the end takes the full width
+      const cards = entries.filter((e) => e.project.image && !e.node.hidden);
+      const halves = cards.filter((e) => !e.project.featured);
+      cards.forEach((e) => {
+        const alone = halves.length % 2 === 1 && e === halves[halves.length - 1];
+        e.node.classList.toggle("is-wide", !!e.project.featured || alone);
       });
+      $("#other-projects").hidden = !entries.some((e) => !e.project.image && !e.node.hidden);
+
+      const category = CATEGORIES.find((c) => c.id === id);
+      blurb.textContent = category ? category.blurb : "";
     }
-    addPill("all", "All", container.querySelectorAll(".project-card").length);
+    addPill("all", "All", PROJECTS.length);
     CATEGORIES.forEach((category) => {
       const count = PROJECTS.filter((p) => p.category === category.id).length;
-      if (count) addPill(category.id, category.label.replace(/ Projects$/, ""), count);
+      if (count) addPill(category.id, category.short, count);
     });
     select("all");
   }
@@ -807,7 +808,7 @@
     const wrap = $("#education-list");
     EDUCATION.forEach((edu) => {
       const item = el("div", "edu-item");
-      item.appendChild(el("h3", "edu-degree", edu.degree));
+      item.appendChild(el("h4", "edu-degree", edu.degree));
       if (edu.field) item.appendChild(el("p", "edu-field", edu.field));
       const meta = el("p", "edu-meta");
       meta.textContent = `${edu.school} · ${edu.period}`;
@@ -820,7 +821,7 @@
     const wrap = $("#skills-list");
     SKILLS.forEach((group) => {
       const item = el("div", "skill-group");
-      item.appendChild(el("h3", "skill-group-title", group.group));
+      item.appendChild(el("h4", "skill-group-title", group.group));
       item.appendChild(chipList(group.items, "chip-list"));
       wrap.appendChild(item);
     });
@@ -856,7 +857,7 @@
 
   function setupReveal() {
     const targets = document.querySelectorAll(
-      ".project-card, .xp-item, .edu-item, .skill-group, .lang-item, .section-head"
+      ".project-card, .project-row, .xp-item, .edu-item, .skill-group, .lang-item, .section-head"
     );
     targets.forEach((t) => t.classList.add("reveal"));
 

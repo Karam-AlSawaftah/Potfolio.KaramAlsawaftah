@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <noscript>
       <p style="padding: 24px">
         This portfolio needs JavaScript to show its content. You can also find my work on
@@ -52,7 +53,7 @@
       </div>
     </header>
 
-    <main id="top">
+    <main id="main" tabindex="-1">
       <!-- ================= HERO ================= -->
       <section class="hero">
         <div class="wrap">
@@ -90,11 +91,16 @@
             <p class="kicker">Work</p>
             <h2>Projects</h2>
             <p class="section-sub">
-              Selected work across commercial, university and personal projects — filter by category below.
+              Selected work from industry, university and my own time.
             </p>
           </div>
           <div id="category-pills" class="category-pills" role="group" aria-label="Filter projects by category"></div>
-          <div id="project-groups"></div>
+          <p id="category-blurb" class="category-blurb" aria-live="polite"></p>
+          <div id="project-grid" class="project-grid"></div>
+          <div id="other-projects" class="other-projects">
+            <h3 class="sub-title">Other projects</h3>
+            <ul id="project-list" class="project-list"></ul>
+          </div>
         </div>
       </section>
 
@@ -118,16 +124,14 @@
           </div>
           <div class="info-grid">
             <div class="info-col">
-              <h2>Education</h2>
+              <h3 class="sub-title">Education</h3>
               <div id="education-list"></div>
+              <h3 class="sub-title">Languages</h3>
+              <div id="languages-list" class="lang-list"></div>
             </div>
             <div class="info-col">
-              <h2>Skills</h2>
-              <div id="skills-list"></div>
-            </div>
-            <div class="info-col">
-              <h2>Languages</h2>
-              <div id="languages-list"></div>
+              <h3 class="sub-title">Skills</h3>
+              <div id="skills-list" class="skill-grid"></div>
             </div>
           </div>
         </div>

@@ -152,6 +152,26 @@ code {
   border-radius: 4px;
 }
 
+/* first stop for keyboard users; hidden until focused */
+.skip-link {
+  position: fixed;
+  left: 16px;
+  top: -80px;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: 4px;
+  background: var(--yellow);
+  color: #131313;
+  font-weight: 700;
+}
+.skip-link:focus {
+  top: 12px;
+  color: #131313;
+}
+main:focus {
+  outline: none;
+}
+
 .wrap {
   max-width: var(--max-width);
   margin: 0 auto;
@@ -273,7 +293,7 @@ code {
    HERO — giant yellow display type like the PDF cover
    ============================================================ */
 .hero {
-  padding: 120px 0 100px;
+  padding: 96px 0 84px;
   border-bottom: 1px solid var(--line);
   position: relative;
   overflow: hidden;
@@ -430,12 +450,12 @@ code {
    SECTIONS
    ============================================================ */
 section.block {
-  padding: 90px 0;
+  padding: 68px 0;
   border-bottom: 1px solid var(--line);
 }
 
 .section-head {
-  margin-bottom: 46px;
+  margin-bottom: 32px;
   padding: 20px 26px;
   width: fit-content;
   max-width: 100%;
@@ -449,7 +469,7 @@ section.block {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 700;
   letter-spacing: 0.24em;
   text-transform: uppercase;
@@ -473,13 +493,12 @@ section.block {
 }
 
 /* ============================================================
-   ABOUT — justified paragraph like the PDF
+   ABOUT
    ============================================================ */
 .about-text {
   font-size: 1.06rem;
   color: var(--text);
   max-width: 820px;
-  text-align: justify;
   padding: 26px 30px;
   background: rgba(18, 19, 25, 0.55);
   backdrop-filter: blur(9px) saturate(115%);
@@ -495,7 +514,6 @@ section.block {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 46px;
 }
 .pill {
   padding: 9px 18px;
@@ -527,40 +545,52 @@ section.block {
   color: #131313;
 }
 
-.project-group:not([hidden]) ~ .project-group {
-  margin-top: 76px;
-}
-
-.group-head {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 30px;
-  padding: 18px 22px;
-  width: fit-content;
-  max-width: 100%;
-  border-left: 6px solid var(--red);
-  background: rgba(18, 19, 25, 0.55);
-  backdrop-filter: blur(9px) saturate(115%);
-  -webkit-backdrop-filter: blur(9px) saturate(115%);
-  border-radius: var(--radius);
-}
-.group-title {
-  font-size: 1.5rem;
-  color: var(--yellow);
-}
-.group-blurb {
+.category-blurb {
+  margin: 12px 0 14px;
   color: var(--text-dim);
   font-size: 0.95rem;
-  max-width: 640px;
 }
 
+.category-blurb:empty {
+  margin: 26px 0 0;
+}
+
+/* small yellow heading with a red dash */
+.sub-title {
+  font-size: 0.95rem;
+  letter-spacing: 0.12em;
+  color: var(--yellow);
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sub-title::after {
+  content: "";
+  flex: 0 0 42px;
+  height: 3px;
+  background: var(--red);
+}
+
+/* frosted, so ducks behind them don't swallow the text */
+.sub-title,
+.category-blurb:not(:empty) {
+  width: fit-content;
+  padding: 7px 14px;
+  background: rgba(18, 19, 25, 0.72);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  border-radius: var(--radius);
+}
 .project-grid {
   display: grid;
-  /* min(320px, 100%) lets tracks shrink below 320px on narrow phones
-     instead of overflowing the viewport sideways */
-  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  grid-template-columns: 1fr 1fr;
   gap: 26px;
+}
+.project-card[hidden],
+.project-row[hidden],
+.other-projects[hidden] {
+  display: none;
 }
 
 .project-card {
@@ -570,6 +600,7 @@ section.block {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  position: relative;
   transition: transform 0.2s, border-color 0.2s;
 }
 .project-card:hover {
@@ -579,28 +610,10 @@ section.block {
 }
 
 .card-art {
-  height: 170px;
+  aspect-ratio: 2.1; /* same crop at every screen size */
   position: relative;
-  background:
-    radial-gradient(130% 170% at 12% 0%, hsla(var(--art-hue), 88%, 58%, 0.85), transparent 62%),
-    radial-gradient(130% 170% at 92% 115%, hsla(calc(var(--art-hue) - 25), 90%, 48%, 0.75), transparent 64%),
-    var(--bg-raise);
-}
-/* faint red starburst on every placeholder */
-.card-art::after {
-  content: "✱";
-  position: absolute;
-  right: 16px;
-  top: 10px;
-  font-size: 2rem;
-  color: var(--red);
-}
-/* thumbnail cards: real photo fills the frame, no placeholder gradient/starburst */
-.card-art--image {
+  overflow: hidden;
   background: var(--bg-raise);
-}
-.card-art--image::after {
-  content: none;
 }
 .card-art-img {
   width: 100%;
@@ -609,9 +622,6 @@ section.block {
   display: block;
 }
 /* hover preview: fades in over the picture — see setupCardPreview() in main.js */
-.card-art {
-  overflow: hidden;
-}
 .card-preview {
   position: absolute;
   inset: 0;
@@ -632,21 +642,25 @@ img.card-preview {
 img.card-preview.is-showing {
   scale: 1.14;
 }
+.badge {
+  flex-shrink: 0;
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  line-height: 1.6;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--badge);
+  background: rgba(12, 13, 17, 0.85);
+  border: 1px solid var(--badge);
+  padding: 3px 10px;
+  border-radius: 4px;
+}
 .card-art-badge {
   position: absolute;
   left: 14px;
   bottom: 12px;
   z-index: 1;
-  font-family: var(--font-body);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--badge);
-  background: rgba(12, 13, 17, 0.85);
-  border: 1px solid var(--badge);
-  padding: 4px 10px;
-  border-radius: 4px;
 }
 
 .card-body {
@@ -657,21 +671,31 @@ img.card-preview.is-showing {
   flex: 1;
 }
 
-.card-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
+.card-meta {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  margin-bottom: -8px;
 }
 .card-title {
-  font-size: 1.05rem;
+  font-size: 1.15rem;
+}
+/* the title's link covers the whole card or row */
+.project-link {
   color: var(--heading);
 }
-.card-time {
-  font-size: 0.75rem;
-  color: var(--text-dim);
-  white-space: nowrap;
-  font-weight: 600;
+.project-link:hover {
+  color: var(--heading);
+  text-decoration: none;
+}
+.project-link:focus-visible {
+  outline: none; /* drawn around the whole card instead */
+}
+.project-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
 }
 
 .card-role {
@@ -700,7 +724,7 @@ img.card-preview.is-showing {
   gap: 8px;
 }
 .chip {
-  font-size: 0.74rem;
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--text);
   background: var(--bg-raise);
@@ -718,10 +742,87 @@ img.card-preview.is-showing {
   padding-top: 8px;
 }
 .card-link {
+  position: relative;
+  z-index: 3; /* above the title's stretched link */
+}
+.card-link {
   font-size: 0.88rem;
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* a card on a row of its own: picture beside the text */
+@media (min-width: 721px) {
+  .project-card.is-wide {
+    grid-column: 1 / -1;
+    flex-direction: row;
+  }
+  .is-wide .card-art {
+    flex: 0 0 56%;
+    aspect-ratio: auto;
+    min-height: 380px;
+  }
+  .is-wide .card-body {
+    padding: 32px;
+    justify-content: center;
+  }
+  .is-wide .card-title {
+    font-size: 1.6rem;
+  }
+  .is-wide .card-summary {
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
+  }
+  .is-wide .card-links {
+    margin-top: 0;
+  }
+}
+
+/* projects without a picture: one line each */
+.other-projects {
+  margin-top: 40px;
+}
+.project-list {
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  overflow: hidden;
+}
+.project-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 15px 22px;
+}
+.project-row:not([hidden]) ~ .project-row {
+  border-top: 1px solid var(--line);
+}
+.project-row:hover {
+  background: var(--bg-raise);
+}
+.row-text {
+  flex: 1;
+  min-width: 0;
+}
+.row-title {
+  font-size: 1rem;
+}
+.row-meta {
+  margin-top: 3px;
+  color: var(--text-dim);
+  font-size: 0.88rem;
+}
+.row-arrow {
+  color: var(--text-dim);
+  transition: translate 0.2s, color 0.2s;
+}
+.project-row:hover .row-arrow,
+.project-row:has(.project-link:focus-visible) .row-arrow {
+  color: var(--yellow);
+  translate: 4px 0;
 }
 
 /* ============================================================
@@ -766,7 +867,6 @@ img.card-preview.is-showing {
   margin-top: 14px;
   color: var(--text-dim);
   font-size: 0.95rem;
-  text-align: justify;
 }
 .xp-points {
   list-style: none;
@@ -795,28 +895,19 @@ img.card-preview.is-showing {
    ============================================================ */
 .info-grid {
   display: grid;
-  grid-template-columns: 1.2fr 1.4fr 1fr;
+  grid-template-columns: 1fr 1.7fr;
   gap: 28px;
   align-items: start;
 }
 
-.info-col h2 {
-  font-size: 0.95rem;
-  letter-spacing: 0.12em;
-  color: var(--yellow);
-  margin-bottom: 20px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.info-col .sub-title ~ .sub-title {
+  margin-top: 30px;
 }
-.info-col h2::after {
-  content: "";
-  flex: 1;
-  height: 3px;
-  background: var(--red);
-  max-width: 56px;
+.skill-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
 }
-
 .edu-item,
 .skill-group,
 .lang-item {
@@ -825,10 +916,14 @@ img.card-preview.is-showing {
   border-radius: var(--radius);
   padding: 22px;
 }
-.skill-group + .skill-group,
-.lang-item + .lang-item,
 .edu-item + .edu-item {
   margin-top: 14px;
+}
+.lang-item {
+  padding: 13px 22px;
+}
+.lang-item + .lang-item {
+  margin-top: 8px;
 }
 
 .edu-degree {
@@ -870,7 +965,7 @@ img.card-preview.is-showing {
   color: var(--heading);
 }
 .lang-level {
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   color: var(--red-text);
   font-weight: 700;
   text-transform: uppercase;
@@ -1026,12 +1121,13 @@ img.card-preview.is-showing {
 /* ============================================================
    PROJECT DETAIL MODAL
    ============================================================ */
-.project-card {
-  cursor: pointer;
-}
-.project-card:focus-visible {
+.project-card:has(.project-link:focus-visible),
+.project-row:has(.project-link:focus-visible) {
   outline: 3px solid var(--yellow);
   outline-offset: 3px;
+}
+.project-row:has(.project-link:focus-visible) {
+  outline-offset: -3px;
 }
 
 /* "View details →" affordance at the bottom of each card */
@@ -1039,7 +1135,7 @@ img.card-preview.is-showing {
   margin-top: 4px;
   padding-top: 13px;
   border-top: 1px solid var(--line);
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1047,7 +1143,7 @@ img.card-preview.is-showing {
   transition: color 0.2s;
 }
 .project-card:hover .card-more,
-.project-card:focus-visible .card-more {
+.project-card:has(.project-link:focus-visible) .card-more {
   color: var(--yellow);
 }
 
@@ -1137,14 +1233,6 @@ body.modal-open {
 }
 .modal-badge {
   display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--badge);
-  border: 1px solid var(--badge);
-  padding: 3px 10px;
-  border-radius: 4px;
   margin-bottom: 14px;
 }
 .modal-title {
@@ -1175,7 +1263,6 @@ body.modal-open {
 .modal-summary {
   color: var(--text-dim);
   font-size: 0.98rem;
-  text-align: justify;
 }
 .modal-highlights {
   list-style: none;
@@ -1404,7 +1491,7 @@ body.modal-open {
   border: none;
   padding: 4px 6px;
   font-family: var(--font-body);
-  font-size: 0.68rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1512,7 +1599,7 @@ body.modal-open {
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-size: 0.72rem;
+  font-size: 0.8125rem;
 }
 .secret-value {
   color: var(--yellow);
@@ -1530,7 +1617,7 @@ body.modal-open {
   cursor: default;
 }
 .secret-note {
-  font-size: 0.68rem;
+  font-size: 0.8125rem;
   color: var(--text-dim);
   margin-top: 6px;
 }
@@ -1607,7 +1694,7 @@ body.modal-open {
     scale: 0.94;
   }
   /* the whole card is a button too, but not while pressing a link inside it */
-  .project-card:active:not(:has(a:active)) {
+  .project-card:active:not(:has(.card-link:active)) {
     scale: 0.985;
   }
 }
@@ -1729,27 +1816,27 @@ body.modal-open {
   /* compact cards — tech chips and links are still in the popup */
   .category-pills {
     gap: 8px;
-    margin-bottom: 28px;
   }
   .pill {
     padding: 9px 13px;
-    font-size: 0.78rem;
-  }
-  .project-group:not([hidden]) ~ .project-group {
-    margin-top: 44px;
-  }
-  .group-head {
-    margin-bottom: 18px;
-    padding: 14px 18px;
+    font-size: 0.82rem;
   }
   .project-grid {
+    grid-template-columns: 1fr;
     gap: 16px;
   }
-  .card-art {
-    height: 56px; /* no image: just a strip for the badge */
+  .other-projects {
+    margin-top: 28px;
   }
-  .card-art--image {
-    height: 140px;
+  .project-row {
+    padding: 14px 18px;
+    gap: 12px;
+  }
+  .project-row .badge {
+    display: none; /* the role says enough here */
+  }
+  .skill-grid {
+    grid-template-columns: 1fr;
   }
   .card-body {
     padding: 16px 18px;
@@ -1778,12 +1865,6 @@ body.modal-open {
   }
   .hero-inner {
     padding: 24px 20px;
-  }
-  /* justified text makes ugly rivers in narrow columns */
-  .about-text,
-  .xp-desc,
-  .modal-summary {
-    text-align: left;
   }
   .contact-info {
     overflow-wrap: anywhere; /* long email / address strings */

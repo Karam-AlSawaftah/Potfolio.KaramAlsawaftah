@@ -10,7 +10,9 @@ index.html      page skeleton (sections only, no content)
 css/style.css   theme — colors are CSS variables at the top
 js/data.js      ALL site content: projects, experience, education, skills, languages
 js/main.js      rendering logic (reads data.js, builds the page)
-public/         favicon, images, videos, duck model
+privacy.html    privacy note linked in the footer
+public/         favicon, fonts, images, videos, duck model
+lib/three/      Three.js 0.164.1 (MIT), self-hosted
 ```
 
 ## Editing content
@@ -27,6 +29,16 @@ Everything lives in `js/data.js`:
 - **Skills / languages / education / experience / contact** — edit the matching arrays.
 
 `index.html` and `css/style.css` never need to change for content updates.
+
+## Privacy
+
+The site and this repository are public.
+
+- No phone number, street address or other people's details in `js/data.js`.
+- Visiting the site contacts nobody but the host: fonts and Three.js are local,
+  and YouTube loads only after pressing play. Keep it that way when adding
+  things — or update `privacy.html`.
+- Strip photo metadata (GPS!) before adding images. Exporting to WebP usually does.
 
 ## Run locally
 

@@ -44,7 +44,7 @@
   }
 
   // Build one media slide (image / youtube / video). Returns the node or null.
-  function buildMediaSlide(m) {
+  function buildMediaSlide(m, project) {
     if (m.type === "image") {
       const slide = el("div", "carousel-slide carousel-slide--image");
       const img = el("img");
@@ -58,13 +58,35 @@
       const id = youtubeId(m.id || m.url);
       if (!id) return null;
       const slide = el("div", "carousel-slide carousel-slide--embed");
-      const iframe = document.createElement("iframe");
-      iframe.src = `https://www.youtube-nocookie.com/embed/${id}`;
-      iframe.title = m.title || "Project video";
-      iframe.loading = "lazy";
-      iframe.allow = "accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
-      iframe.allowFullscreen = true;
-      slide.appendChild(iframe);
+      const title = m.title || "Project video";
+
+      // Nothing is requested from YouTube until the visitor presses play.
+      const play = el("button", "video-gate");
+      play.type = "button";
+      play.setAttribute("aria-label", `Play video: ${title} (loads from YouTube)`);
+      const poster = m.poster || project.image;
+      if (poster) {
+        const img = el("img");
+        img.src = poster;
+        img.alt = "";
+        play.appendChild(img);
+      }
+      play.append(
+        el("span", "video-gate-icon", "▶"),
+        el("span", "video-gate-title", title),
+        el("span", "video-gate-note", "Loads from YouTube")
+      );
+      play.addEventListener("click", () => {
+        const iframe = document.createElement("iframe");
+        iframe.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1`;
+        iframe.title = title;
+        iframe.allow = "autoplay; encrypted-media; gyroscope; picture-in-picture";
+        iframe.allowFullscreen = true;
+        slide.replaceChildren(iframe);
+        iframe.focus();
+      });
+      slide.showGate = () => slide.replaceChildren(play);
+      slide.showGate();
       return slide;
     }
     if (m.type === "video") {
@@ -86,16 +108,15 @@
     if (!slide) return;
     const video = slide.querySelector("video");
     if (video) video.pause();
-    const iframe = slide.querySelector("iframe");
-    if (iframe) iframe.src = iframe.src; // reassigning reloads → stops YouTube playback
+    if (slide.showGate) slide.showGate(); // removes the YouTube player
   }
 
   // Build the media slideshow for a project. Returns true if anything was added.
-  function renderMedia(container, media) {
+  function renderMedia(container, media, project) {
     container.textContent = "";
     if (!media || !media.length) return false;
 
-    const slides = media.map(buildMediaSlide).filter(Boolean);
+    const slides = media.map((m) => buildMediaSlide(m, project)).filter(Boolean);
     if (!slides.length) return false;
 
     const carousel = el("div", "carousel");
@@ -298,7 +319,7 @@
           : project.image
             ? [{ type: "image", src: project.image, alt: project.title }]
             : [];
-      show(media, renderMedia(media, items));
+      show(media, renderMedia(media, items, project));
 
       links.textContent = "";
       if (project.links && project.links.length) {
@@ -749,8 +770,8 @@
     const email = $("#contact-email");
     email.textContent = SITE.contact.email;
     email.href = `mailto:${SITE.contact.email}`;
-    $("#contact-phone").textContent = SITE.contact.phone;
-    $("#contact-address").textContent = SITE.contact.address;
+    $("#contact-location").textContent = SITE.location;
+    $("#contact-cta").href = `mailto:${SITE.contact.email}`;
     $("#contact-actions").appendChild(
       copyButton({ className: "btn btn-ghost", label: "Copy email", text: SITE.contact.email })
     );

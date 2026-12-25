@@ -4,6 +4,13 @@
    add a project, a skill, or a new category.
    ============================================================ */
 
+/* PRIVACY — this file is public, and so is its whole git history. Don't put
+   anything here (even in a comment) that a stranger shouldn't know: no phone
+   number, no street address, no other people's details. */
+
+// Assembled from two parts so simple address-harvesting bots don't find it.
+const EMAIL = ["Karamali3050", "gmail.com"].join("@");
+
 const SITE = {
   name: "Karam Alsawaftah",
   role: "XR Developer",
@@ -15,13 +22,11 @@ const SITE = {
   summary:
     "XR Developer currently pursuing a degree in Augmented and Virtual Reality Design, bringing three years of hands-on experience in developing immersive VR, AR, and MR applications. Passionate about 3D development, spatial computing, and real-time rendering, with a strong drive to learn, adapt, and improve quickly.",
   contact: {
-    email: "Karamali3050@gmail.com",
-    phone: "+49 157 51752870",
-    address: "Altheimer Str. 34205, 64807 Dieburg, Germany",
+    email: EMAIL,
   },
   // Add or remove social links freely — they render automatically.
   links: [
-    { label: "Email", url: "mailto:Karamali3050@gmail.com" },
+    { label: "Email", url: `mailto:${EMAIL}` },
     { label: "GitHub", url: "https://github.com/Karam-Alsawaftah" },
     { label: "itch.io", url: "https://karam-alsawaftah.itch.io/" },
   ],
@@ -72,6 +77,8 @@ const CATEGORIES = [
      { type: "image",   src: "public/Images/my-project/shot1.jpg", alt: "…" }
      { type: "video",   src: "public/Videos/my-project/clip.mp4", poster: "…" }  // local file
      { type: "youtube", url: "https://youtu.be/VIDEO_ID", title: "…" }           // or id: "VIDEO_ID"
+   YouTube videos show a play button first and only contact YouTube once it is
+   pressed. The preview picture is the item's `poster`, or the project's `image`.
    Put local images under public/Images/… and local videos under public/Videos/…
    (paths are relative to the site root, same style as the rest of the site).
    Example:

@@ -3,6 +3,33 @@
    black canvas, bold yellow display type, brick-red accents.
    Change the variables below to restyle the whole site.
    ============================================================ */
+
+/* Self-hosted (SIL Open Font License) so visitors' IPs never reach Google. */
+@font-face {
+  font-family: "Archivo Black";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../public/fonts/archivo-black-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Poppins";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../public/fonts/poppins-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Poppins";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../public/fonts/poppins-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Poppins";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../public/fonts/poppins-700.woff2") format("woff2");
+}
+
 :root {
   --bg: #0c0d11;
   --bg-raise: #181920;
@@ -930,6 +957,29 @@ section.block {
   justify-content: space-between;
 }
 
+/* privacy.html */
+.privacy {
+  padding-top: 56px;
+  padding-bottom: 80px;
+}
+.privacy > * {
+  max-width: 680px;
+}
+.privacy h1 {
+  font-size: clamp(2rem, 6vw, 3rem);
+  color: var(--yellow);
+  margin-bottom: 20px;
+}
+.privacy h2 {
+  font-size: 1.1rem;
+  color: var(--yellow);
+  margin: 32px 0 8px;
+}
+.privacy p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* ============================================================
    PROJECT DETAIL MODAL
    ============================================================ */
@@ -1162,6 +1212,68 @@ body.modal-open {
   border: 0;
   display: block;
   background: #000;
+}
+
+/* YouTube placeholder: the video loads only after this is pressed */
+.video-gate {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  border: none;
+  background: #000;
+  color: var(--text);
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+.video-gate img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.35;
+  transition: opacity 0.3s;
+}
+.video-gate:hover img {
+  opacity: 0.5;
+}
+.video-gate:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: -4px;
+}
+.video-gate span {
+  position: relative;
+}
+.video-gate-icon {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  padding-left: 5px; /* optical centring of the triangle */
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff;
+  font-size: 1.5rem;
+  transition: scale 0.2s;
+}
+.video-gate:hover .video-gate-icon {
+  scale: 1.08;
+}
+.video-gate:active .video-gate-icon {
+  scale: 0.94;
+}
+.video-gate-title {
+  font-weight: 700;
+}
+.video-gate-note {
+  font-size: 0.78rem;
+  color: var(--text-dim);
 }
 
 .carousel-arrow {

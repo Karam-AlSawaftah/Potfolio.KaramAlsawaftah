@@ -9,15 +9,30 @@
       content="Portfolio of Karam Alsawaftah, XR Developer — immersive VR, AR and MR experiences, real-time rendering and technical art."
     />
     <link rel="icon" type="image/svg+xml" href="public/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Poppins:wght@400;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <!-- how the link looks when shared (LinkedIn, WhatsApp, Slack, …) -->
+    <link rel="canonical" href="https://karam-alsawaftah.github.io/Potfolio.KaramAlsawaftah/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://karam-alsawaftah.github.io/Potfolio.KaramAlsawaftah/" />
+    <meta property="og:title" content="Karam Alsawaftah — XR Developer" />
+    <meta property="og:description" content="Immersive VR, AR and MR experiences — from shaders and real-time visuals to gameplay and spatial interaction." />
+    <meta property="og:image" content="https://karam-alsawaftah.github.io/Potfolio.KaramAlsawaftah/public/Images/social-preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Karam Alsawaftah, XR Developer — portfolio with floating rubber ducks" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- fonts and Three.js are served from this site, so visiting it contacts no third party -->
+    <link rel="preload" href="public/fonts/archivo-black-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="public/fonts/poppins-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body>
+    <noscript>
+      <p style="padding: 24px">
+        This portfolio needs JavaScript to show its content. You can also find my work on
+        <a href="https://github.com/Karam-Alsawaftah">GitHub</a> and
+        <a href="https://karam-alsawaftah.itch.io/">itch.io</a>.
+      </p>
+    </noscript>
     <!-- fixed glow/vignette layer (background-attachment: fixed is broken on iOS) -->
     <div id="bg-glow" aria-hidden="true"></div>
 
@@ -128,12 +143,11 @@
           <div class="contact-card">
             <div class="contact-info">
               <a id="contact-email" href="#"></a>
-              <span id="contact-phone"></span>
-              <span id="contact-address"></span>
+              <span id="contact-location"></span>
             </div>
             <!-- the copy-email button is appended here by renderContact() -->
             <div class="contact-actions" id="contact-actions">
-              <a class="btn btn-primary" id="contact-cta" href="mailto:Karamali3050@gmail.com">Get in Touch</a>
+              <a class="btn btn-primary" id="contact-cta" href="#contact">Get in Touch</a>
             </div>
           </div>
         </div>
@@ -143,7 +157,7 @@
     <!-- ================= FOOTER ================= -->
     <footer class="site-footer wrap">
       <span id="footer-name"></span>
-      <span>Built with plain HTML, CSS &amp; JS — content lives in <code>js/data.js</code></span>
+      <span>Built with plain HTML, CSS &amp; JS · <a href="privacy.html">Privacy</a></span>
     </footer>
 
     <script src="js/data.js"></script>
@@ -151,8 +165,8 @@
     <script type="importmap">
       {
         "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+          "three": "./lib/three/three.module.min.js",
+          "three/addons/": "./lib/three/addons/"
         }
       }
     </script>

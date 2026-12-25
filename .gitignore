@@ -7,3 +7,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Personal tool settings (contain local paths)
+.claude/settings.local.json

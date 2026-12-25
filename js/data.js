@@ -9,7 +9,7 @@ const SITE = {
   role: "XR Developer",
   location: "Dieburg, Germany",
   // Portrait shown beside your name in the hero — remove the line to hide it.
-  portrait: "public/Images/Me_image.jpg",
+  portrait: "public/Images/Me_image.webp",
   tagline:
     "Building immersive VR, AR and MR experiences — from shaders and real-time visuals to gameplay and spatial interaction.",
   summary:
@@ -53,7 +53,8 @@ const CATEGORIES = [
 /* ------------------------------------------------------------
    PROJECTS — copy any object, edit it, done.
    Fields:
-     id         unique slug (used for anchors)
+     id         unique slug, no spaces — also the shareable link: yoursite/#id
+                opens that project directly
      category   one of the CATEGORIES ids above
      badge      short tech tag shown on the card (VR / AR / MR ...)
      role       what YOU did on it
@@ -64,13 +65,14 @@ const CATEGORIES = [
      tech       list of tools/tech shown as chips
      links      external links (article, store page, company ...)
      media      images & videos shown in the detail popup that opens when the
-                card is clicked. Optional — omit it and the popup just shows text.
+                card is clicked. Optional — omit it and the popup shows `image`
+                (or just text if there is no image either).
 
    MEDIA — an array of items, each one of these shapes:
      { type: "image",   src: "public/Images/my-project/shot1.jpg", alt: "…" }
-     { type: "video",   src: "public/videos/my-project/clip.mp4", poster: "…" }  // local file
+     { type: "video",   src: "public/Videos/my-project/clip.mp4", poster: "…" }  // local file
      { type: "youtube", url: "https://youtu.be/VIDEO_ID", title: "…" }           // or id: "VIDEO_ID"
-   Put local images under public/Images/… and local videos under public/videos/…
+   Put local images under public/Images/… and local videos under public/Videos/…
    (paths are relative to the site root, same style as the rest of the site).
    Example:
      media: [
@@ -113,7 +115,7 @@ const PROJECTS = [
     badge: "VR",
     title: "Beyond the Bones",
     role: "Gameplay Programming · Audio Design · QA",
-    image: "public/Images/BEYOND_THE_BONES_4.png",
+    image: "public/Images/BEYOND_THE_BONES_4.webp",
     timeframe: "Meta Quest 3 / 3S",
     summary:
       "An educational VR experience developed with the Senckenberg Naturmuseum Frankfurt that teaches visitors how paleontologists analyze fossils. Players step into the role of a researcher investigating the Psittacosaurus mongoliensis specimen, using research tools to reconstruct and understand the prehistoric creature.",
@@ -130,7 +132,7 @@ const PROJECTS = [
       },
     ],
      media: [
-       { type: "image",   src: "public/Images/BeyondTheBones_1.png", alt: "The fossil lab" },
+       { type: "image",   src: "public/Images/BeyondTheBones_1.webp", alt: "The fossil lab" },
        { type: "youtube", url: "https://youtu.be/2Bncz7aFX3M?si=HvEyDO2P55zTwhNN", title: "Trailer" },
      ],
   },
@@ -155,7 +157,7 @@ const PROJECTS = [
     badge: "MR",
     title: "Mixed Reality Pong",
     role: "MR Developer",
-    image: "public/Images/MR_Pong.png",
+    image: "public/Images/MR_Pong.webp",
     summary:
       "A mixed reality pong game exploring interactive MR mechanics and spatial gameplay. The classic arcade formula is rebuilt around the player's real room — walls, furniture and physical space become part of the playfield.",
     highlights: [
@@ -169,7 +171,7 @@ const PROJECTS = [
     id: "ARVI",
     category: "university",
     title: "ARVI — Autonomous Robotic Virtual Intelligence",
-    image: "public/Images/ARVI.jpg",
+    image: "public/Images/ARVI.webp",
     badge: "MR",
     role: "MR Developer",
     summary:
@@ -184,9 +186,9 @@ const PROJECTS = [
         url: "https://youtu.be/5-wy2LQBra0?si=IZQnGaoxLJqkGC4P",
       },],
     media: [
-      { type: "image",   src: "public/Images/ARVI.jpg", alt: "ARVI Poster"},
+      { type: "image",   src: "public/Images/ARVI.webp", alt: "ARVI Poster"},
       { type: "youtube", url: "https://youtu.be/5-wy2LQBra0?si=IZQnGaoxLJqkGC4P", title: "ARVI Trailer" },
-      { type: "video", src: "public/Videos/ARVI_Interactions.mp4", title: "ARVI Interactions" }
+      { type: "video", src: "public/Videos/ARVI_Interactions.mp4", poster: "public/Images/ARVI_Interactions_poster.webp", title: "ARVI Interactions" }
     ],
   },
   {
@@ -206,7 +208,7 @@ const PROJECTS = [
     links: [],
   },
   {
-    id: "Electronics project",
+    id: "bard-adventure",
     category: "university",
     badge: "Electronics / Unity",
     title: "Bard Adventure — Arduino & Unity",

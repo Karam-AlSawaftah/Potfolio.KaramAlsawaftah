@@ -212,10 +212,16 @@ code {
   font-size: 0.92rem;
   font-weight: 600;
 }
-.site-nav a:hover {
+.site-nav a {
+  /* reserved, so highlighting never shifts the row */
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+}
+.site-nav a:hover,
+.site-nav a[aria-current] {
   color: var(--yellow-bright);
   text-decoration: none;
-  border-bottom: 3px solid var(--red);
+  border-bottom-color: var(--red);
 }
 
 .nav-toggle {
@@ -312,7 +318,7 @@ code {
 }
 
 .hero h1 {
-  font-size: clamp(2.6rem, 7.5vw, 5rem);
+  font-size: clamp(2.6rem, 6.4vw, 5rem);
   color: var(--yellow);
   max-width: 14ch;
 }
@@ -463,20 +469,31 @@ section.block {
   border: 2px solid var(--yellow);
   border-radius: 4px;
   color: var(--yellow);
+  background: var(--bg-card); /* solid, so ducks pass behind the label */
+  cursor: pointer;
+  font-family: var(--font-body);
   font-size: 0.85rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   transition: background 0.2s, border-color 0.2s, color 0.2s;
 }
-.pill:hover {
-  text-decoration: none;
-  border-color: var(--yellow);
+.pill-count {
+  margin-left: 8px;
+  opacity: 0.65;
+}
+.pill:focus-visible,
+.copy-link:focus-visible {
+  outline: 3px solid var(--yellow-bright);
+  outline-offset: 3px;
+}
+.pill:hover,
+.pill[aria-pressed="true"] {
   background: var(--yellow);
   color: #131313;
 }
 
-.project-group + .project-group {
+.project-group:not([hidden]) ~ .project-group {
   margin-top: 76px;
 }
 
@@ -528,7 +545,7 @@ section.block {
 }
 
 .card-art {
-  height: 160px;
+  height: 170px;
   position: relative;
   background:
     radial-gradient(130% 170% at 12% 0%, hsla(var(--art-hue), 88%, 58%, 0.85), transparent 62%),
@@ -546,7 +563,6 @@ section.block {
 }
 /* thumbnail cards: real photo fills the frame, no placeholder gradient/starburst */
 .card-art--image {
-  height: 170px;
   background: var(--bg-raise);
 }
 .card-art--image::after {
@@ -1069,6 +1085,22 @@ body.modal-open {
   gap: 18px;
 }
 
+.copy-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-body);
+  line-height: inherit;
+  color: var(--yellow);
+  cursor: pointer;
+}
+.copy-link:hover {
+  color: var(--yellow-bright);
+}
+.copy-link::before {
+  content: "⧉";
+}
+
 /* media slideshow — one item at a time, arrows + dots, fixed 16:9 frame */
 .carousel {
   position: relative;
@@ -1369,11 +1401,26 @@ body.modal-open {
     padding: 15px 28px;
     border-top: 1px solid var(--line);
   }
-  .site-nav a:hover {
+  .site-nav a {
     border-bottom: none;
+    border-left: 4px solid transparent;
+  }
+  .site-nav a[aria-current] {
+    border-left-color: var(--red);
   }
   .hero {
-    padding: 72px 0 64px;
+    padding: 40px 0 56px;
+  }
+  /* the longest word of the name is ~7.8em wide and must fit inside the
+     panel: viewport minus 98px of page padding, panel padding and borders */
+  .hero h1 {
+    font-size: clamp(1.6rem, calc((100vw - 98px) / 7.9), 4rem);
+  }
+  .hero-text {
+    width: 100%;
+  }
+  .hero-actions {
+    margin-top: 28px;
   }
   .hero::after {
     font-size: 3.4rem;
@@ -1386,10 +1433,60 @@ body.modal-open {
     gap: 30px;
   }
   .hero-portrait {
-    width: 150px;
+    width: 130px;
   }
   section.block {
-    padding: 62px 0;
+    padding: 48px 0;
+  }
+  .section-head {
+    margin-bottom: 28px;
+  }
+  /* compact cards — tech chips and links are still in the popup */
+  .category-pills {
+    gap: 8px;
+    margin-bottom: 28px;
+  }
+  .pill {
+    padding: 9px 13px;
+    font-size: 0.78rem;
+  }
+  .project-group:not([hidden]) ~ .project-group {
+    margin-top: 44px;
+  }
+  .group-head {
+    margin-bottom: 18px;
+    padding: 14px 18px;
+  }
+  .project-grid {
+    gap: 16px;
+  }
+  .card-art {
+    height: 56px; /* no image: just a strip for the badge */
+  }
+  .card-art--image {
+    height: 140px;
+  }
+  .card-body {
+    padding: 16px 18px;
+    gap: 8px;
+  }
+  .card-body .chip-list,
+  .card-links {
+    display: none;
+  }
+  .card-summary {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .xp-item {
+    padding: 22px 20px;
+  }
+  /* park the secret button at the end of the page instead of over the text */
+  body {
+    position: relative;
+  }
+  .secret-btn {
+    position: absolute;
   }
   .contact-card {
     padding: 30px;

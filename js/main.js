@@ -205,13 +205,14 @@
     const links = el("div", "modal-links");
 
     const body = el("div", "modal-body");
-    body.append(summary, highlights, tech, media, links);
+    body.append(media, summary, highlights, tech, links); // media first — it's the best part
     scroll.append(head, body);
     modal.append(closeBtn, scroll);
     backdrop.appendChild(modal);
     document.body.appendChild(backdrop);
 
     let lastFocused = null;
+    let current = null; // project on screen, or null when closed
 
     function show(node, on) {
       node.style.display = on ? "" : "none";
@@ -220,7 +221,7 @@
     function onKey(e) {
       if (e.key === "Escape") {
         e.preventDefault();
-        close();
+        closeProject();
       } else if (e.key === "Tab") {
         const focusable = [...modal.querySelectorAll('a[href], button, iframe, video, [tabindex]:not([tabindex="-1"])')]
           .filter((n) => n.offsetParent !== null);
@@ -238,7 +239,8 @@
     }
 
     function open(project, trigger) {
-      lastFocused = trigger || document.activeElement;
+      if (!current) lastFocused = trigger || document.activeElement;
+      current = project;
 
       badge.textContent = project.badge || "";
       show(badge, !!project.badge);
@@ -259,7 +261,13 @@
       if (project.tech && project.tech.length) tech.appendChild(chipList(project.tech, "chip-list"));
       show(tech, !!(project.tech && project.tech.length));
 
-      show(media, renderMedia(media, project.media));
+      const items =
+        project.media && project.media.length
+          ? project.media
+          : project.image
+            ? [{ type: "image", src: project.image, alt: project.title }]
+            : [];
+      show(media, renderMedia(media, items));
 
       links.textContent = "";
       if (project.links && project.links.length) {
@@ -271,7 +279,7 @@
           links.appendChild(a);
         });
       }
-      show(links, !!(project.links && project.links.length));
+      links.appendChild(copyLinkButton(project));
 
       scroll.scrollTop = 0;
       document.body.classList.add("modal-open");
@@ -281,26 +289,90 @@
     }
 
     function close() {
+      if (!current) return;
+      current = null;
       backdrop.classList.remove("is-open");
       document.body.classList.remove("modal-open");
       media.textContent = ""; // tear down iframes/videos so audio stops
       document.removeEventListener("keydown", onKey);
       const returnTo = lastFocused;
       lastFocused = null;
-      if (returnTo && typeof returnTo.focus === "function") returnTo.focus();
+      if (returnTo && typeof returnTo.focus === "function") returnTo.focus({ preventScroll: true });
     }
 
-    closeBtn.addEventListener("click", close);
+    closeBtn.addEventListener("click", closeProject);
     backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) close();
+      if (e.target === backdrop) closeProject();
     });
 
-    return { open, close };
+    return { open, close, current: () => current };
   }
 
   let projectModalApi = null;
+
+  /* ---------- project links (#project-id) ----------
+     The URL hash is what decides which popup is open, so every project can be
+     shared directly and the browser's Back button closes the popup. */
+
+  function projectFromHash() {
+    let id = location.hash.slice(1);
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      return null; // malformed hash
+    }
+    id = id.toLowerCase();
+    return (id && PROJECTS.find((p) => p.id.toLowerCase() === id)) || null;
+  }
+
+  function projectUrl(project) {
+    return `${location.href.split("#")[0]}#${encodeURIComponent(project.id)}`;
+  }
+
   function openProject(project, trigger) {
-    if (projectModalApi) projectModalApi.open(project, trigger);
+    // the state flag tells closeProject there is a page entry to go back to
+    history.pushState({ fromPage: true }, "", projectUrl(project));
+    projectModalApi.open(project, trigger);
+  }
+
+  function closeProject() {
+    if (history.state && history.state.fromPage) {
+      history.back(); // popstate → syncProjectToHash closes the popup
+    } else {
+      // opened straight from a shared link: stay on the site, drop the hash
+      history.replaceState(null, "", location.pathname + location.search);
+      projectModalApi.close();
+    }
+  }
+
+  function syncProjectToHash() {
+    const project = projectFromHash();
+    if (!project) {
+      projectModalApi.close();
+    } else if (projectModalApi.current() !== project) {
+      const card = document.getElementById(project.id);
+      card.scrollIntoView({ block: "center", behavior: "instant" }); // land on it after closing
+      projectModalApi.open(project, card);
+    }
+  }
+
+  function copyLinkButton(project) {
+    const btn = el("button", "card-link copy-link", "Copy link");
+    btn.type = "button";
+    btn.setAttribute("aria-live", "polite");
+    let timer = null;
+    btn.addEventListener("click", async () => {
+      let label = "Link copied";
+      try {
+        await navigator.clipboard.writeText(projectUrl(project));
+      } catch {
+        label = "Couldn't copy — use the address bar";
+      }
+      btn.textContent = label;
+      clearTimeout(timer);
+      timer = setTimeout(() => (btn.textContent = "Copy link"), 2000);
+    });
+    return btn;
   }
 
   /* ---------- hero + header ---------- */
@@ -431,14 +503,29 @@
       container.appendChild(group);
     });
 
-    // category quick-nav pills
+    // category filter pills
     const pills = $("#category-pills");
+    const buttons = [];
+    function addPill(id, label, count) {
+      const btn = el("button", "pill", label);
+      btn.type = "button";
+      btn.appendChild(el("span", "pill-count", String(count)));
+      btn.addEventListener("click", () => select(id));
+      buttons.push({ id, btn });
+      pills.appendChild(btn);
+    }
+    function select(id) {
+      buttons.forEach((b) => b.btn.setAttribute("aria-pressed", String(b.id === id)));
+      container.querySelectorAll(".project-group").forEach((group) => {
+        group.hidden = id !== "all" && group.id !== `cat-${id}`;
+      });
+    }
+    addPill("all", "All", container.querySelectorAll(".project-card").length);
     CATEGORIES.forEach((category) => {
-      if (!PROJECTS.some((p) => p.category === category.id)) return;
-      const a = el("a", "pill", category.label);
-      a.href = `#cat-${category.id}`;
-      pills.appendChild(a);
+      const count = PROJECTS.filter((p) => p.category === category.id).length;
+      if (count) addPill(category.id, category.label.replace(/ Projects$/, ""), count);
     });
+    select("all");
   }
 
   /* ---------- experience ---------- */
@@ -567,6 +654,38 @@
     });
   }
 
+  // Highlight the menu entry of the section currently being read.
+  function setupActiveNav() {
+    const entries = [...document.querySelectorAll('#site-nav a[href^="#"]')]
+      .map((link) => ({ link, section: $(link.getAttribute("href")) }))
+      .filter((e) => e.section);
+
+    let queued = false;
+    function update() {
+      queued = false;
+      const line = innerHeight * 0.4;
+      let active = null;
+      entries.forEach((e) => {
+        if (e.section.getBoundingClientRect().top <= line) active = e;
+      });
+      // the last section is too short to reach the line on tall screens
+      const atBottom = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
+      if (atBottom) active = entries[entries.length - 1];
+      entries.forEach((e) => {
+        if (e === active) e.link.setAttribute("aria-current", "true");
+        else e.link.removeAttribute("aria-current");
+      });
+    }
+    function queue() {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(update);
+    }
+    addEventListener("scroll", queue, { passive: true });
+    addEventListener("resize", queue);
+    update();
+  }
+
   /* ---------- super secret mode ----------
      A tiny button in the bottom corner. Click it three times to open a dev
      panel: live FPS readout + a duck-count slider. Nothing persists — the
@@ -684,4 +803,7 @@
   renderContact();
   setupReveal();
   setupNavToggle();
+  setupActiveNav();
+  addEventListener("popstate", syncProjectToHash);
+  syncProjectToHash(); // opened from a shared project link?
 })();

@@ -24,6 +24,8 @@ const CONFIG = {
   mouseRadius: 3.4, // world-space reach of the cursor push
   mouseForce: 30,
   textForce: 3, // strength of the push away from text/content areas (soft — ducks still drift across sometimes)
+  coverMargin: 26, // px — front ducks finish sinking behind the page this far before they'd touch content
+  coverFade: 0.18, // seconds that takes
   textMargin: 46, // px halo around each content rect where the push applies
   scrollForce: 0.012, // how hard scrolling drags the flock
   maxSpeed: 7,
@@ -82,8 +84,9 @@ camera.position.set(0, 0, CAM_Z);
 
 // Two stacked canvases sharing one scene + camera: the back one sits behind
 // the page (z-index -1), the front one above the frosted panels (z-index 40).
-// Three.js layers decide which ducks each canvas draws — that's what lets some
-// ducks float in front of the content while the rest stay behind it.
+// Three.js layers decide which ducks each canvas draws. Near ducks float on the
+// front canvas, but sink to the back one before they'd cover any content
+// (see updateDepth).
 function makeLayer(id, zIndex) {
   const c = document.createElement("div");
   c.id = id;
@@ -252,10 +255,20 @@ function spawnDuck() {
     wanderSeed: rand(0, 100),
   };
 
-  // The ducks nearest the camera render on the front canvas (above the
-  // frosted panels); the rest stay on the back canvas behind the page.
-  const onFront = duck.position.z > -1.5;
-  duck.traverse((o) => o.layers.set(onFront ? FRONT_LAYER : BACK_LAYER));
+  // Every duck is on the back canvas. Those near the camera also get a copy on
+  // the front one, faded per duck — hence their own materials.
+  const canFront = duck.position.z > -1.5;
+  duck.userData.front = 0; // 0 = behind the page, 1 = fully in front
+  duck.userData.materials = [];
+  if (canFront) {
+    duck.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material = o.material.clone();
+      o.material.transparent = true; // set once: toggling it needs a shader recompile
+      duck.userData.materials.push(o.material);
+    });
+  }
+  duck.userData.canFront = canFront;
 
   ducks.push(duck);
   scene.add(duck);
@@ -263,12 +276,16 @@ function spawnDuck() {
 
 for (let i = 0; i < CONFIG.duckCount; i++) spawnDuck();
 
-// Secret-mode API: grow or shrink the flock live. Removed ducks share the
-// template's geometry/materials, so plain scene.remove is enough — and the
+// Secret-mode API: grow or shrink the flock live. Geometry and textures are
+// shared with the template, so only a duck's own materials need disposing. The
 // count is never persisted, so a reload always returns to CONFIG.duckCount.
 function setDuckCount(n) {
   n = Math.max(1, Math.min(300, Math.round(n) || CONFIG.duckCount));
-  while (ducks.length > n) scene.remove(ducks.pop());
+  while (ducks.length > n) {
+    const duck = ducks.pop();
+    scene.remove(duck);
+    duck.userData.materials.forEach((m) => m.dispose());
+  }
   while (ducks.length < n) spawnDuck();
   return ducks.length;
 }
@@ -463,11 +480,37 @@ const AVOID_SELECTOR = [
   ".project-card", ".xp-item", ".edu-item", ".skill-group",
   ".lang-item", ".contact-card",
 ].join(",");
-const avoidNodes = [...document.querySelectorAll(AVOID_SELECTOR)];
-let avoidRects = [];
-function refreshAvoidRects() {
-  avoidRects = avoidNodes.map((n) => n.getBoundingClientRect());
+// What front ducks may never cover. In the hero that's the actual text, photo
+// and buttons, so they can still drift over the empty parts of its panel.
+const COVER_SELECTOR = [
+  "#hero-role", "#hero-name", "#hero-tagline", "#hero-location",
+  ".hero .btn", ".hero-portrait", ".about-text", ".section-head", ".group-head",
+  ".pill", ".project-card", ".xp-item", ".info-col", ".contact-card", ".site-footer",
+].join(",");
+
+// Rects are measured in page coordinates now and then, and only shifted by the
+// scroll position each frame — exact while scrolling, without a layout read.
+function trackRects(selector) {
+  const nodes = [...document.querySelectorAll(selector)];
+  let page = [];
+  return {
+    rects: [],
+    measure() {
+      page = nodes
+        .map((n) => n.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0) // hidden by the category filter
+        .map((r) => ({ left: r.left, right: r.right, top: r.top + scrollY, bottom: r.bottom + scrollY }));
+    },
+    shift() {
+      const y = scrollY;
+      this.rects = page
+        .map((r) => ({ left: r.left, right: r.right, top: r.top - y, bottom: r.bottom - y }))
+        .filter((r) => r.bottom > -200 && r.top < innerHeight + 200);
+    },
+  };
 }
+const avoid = trackRects(AVOID_SELECTOR);
+const cover = trackRects(COVER_SELECTOR);
 
 const _proj = new THREE.Vector3();
 function avoidText(duck, dt) {
@@ -477,7 +520,7 @@ function avoidText(duck, dt) {
   const sy = (-_proj.y * 0.5 + 0.5) * innerHeight;
   const m = CONFIG.textMargin;
 
-  for (const r of avoidRects) {
+  for (const r of avoid.rects) {
     // closest point on the rect to the duck's screen position
     const cx = Math.max(r.left, Math.min(sx, r.right));
     const cy = Math.max(r.top, Math.min(sy, r.bottom));
@@ -500,6 +543,45 @@ function avoidText(duck, dt) {
     const f = CONFIG.textForce * falloff * falloff * dt;
     d.vel.x += nx * f; // screen +x        -> world +x
     d.vel.y += -ny * f; // screen +y (down) -> world -y
+  }
+}
+
+// Fade a near duck between the front canvas and the back one. It is drawn on
+// both, so away from the content the switch is invisible; where a panel is in
+// between, the duck appears to dip behind the frosted glass.
+function updateDepth(duck, dt) {
+  const d = duck.userData;
+  if (!d.canFront) return;
+  _proj.copy(duck.position).project(camera);
+  const sx = (_proj.x * 0.5 + 0.5) * innerWidth;
+  const sy = (-_proj.y * 0.5 + 0.5) * innerHeight;
+  const pxPerUnit = innerHeight / (2 * Math.tan(fovRad / 2) * (CAM_Z - duck.position.z));
+  const reach = d.radius * pxPerUnit + CONFIG.coverMargin;
+
+  const covers = cover.rects.some((r) => {
+    const dx = sx - Math.max(r.left, Math.min(sx, r.right));
+    const dy = sy - Math.max(r.top, Math.min(sy, r.bottom));
+    return dx * dx + dy * dy < reach * reach;
+  });
+  const step = dt / CONFIG.coverFade;
+  d.front = Math.max(0, Math.min(1, d.front + (covers ? -step : step)));
+}
+
+function renderLayers() {
+  camera.layers.set(BACK_LAYER);
+  backRenderer.render(scene, camera);
+
+  // same ducks again, at their front opacity
+  for (const duck of ducks) {
+    const d = duck.userData;
+    if (!d.canFront) continue;
+    d.materials.forEach((m) => (m.opacity = d.front));
+    duck.traverse((o) => (d.front > 0 ? o.layers.enable(FRONT_LAYER) : o.layers.disable(FRONT_LAYER)));
+  }
+  camera.layers.set(FRONT_LAYER);
+  frontRenderer.render(scene, camera);
+  for (const duck of ducks) {
+    duck.userData.materials.forEach((m) => (m.opacity = 1));
   }
 }
 
@@ -646,11 +728,13 @@ function tick() {
   const dt = Math.min(clock.getDelta(), 0.05); // clamp: no physics explosions after tab-switch
   const t = clock.getElapsedTime();
 
-  // rects move as you scroll. Reading ~25 getBoundingClientRects every frame
-  // is fine on desktop but costly on phones — the avoidance force is soft
-  // enough that 6-frame-stale rects are invisible there.
-  frameCount++;
-  if (!isMobile || frameCount % 6 === 1) refreshAvoidRects();
+  // re-measure about twice a second to catch layout changes (filters, fonts)
+  if (frameCount++ % 30 === 0) {
+    avoid.measure();
+    cover.measure();
+  }
+  avoid.shift();
+  cover.shift();
 
   for (const duck of ducks) {
     applyForces(duck, t, dt);
@@ -669,6 +753,7 @@ function tick() {
       _spinQ.setFromAxisAngle(tmp.copy(d.angVel).divideScalar(w), w * dt);
       duck.quaternion.premultiply(_spinQ);
     }
+    updateDepth(duck, dt);
   }
 
   scrollImpulse *= 0.6; // impulse fades quickly after the scroll stops
@@ -681,24 +766,12 @@ function tick() {
   camera.position.y += (mouseNDC.y * CONFIG.parallax - camera.position.y) * 0.03;
   camera.lookAt(0, 0, 0);
 
-  // draw each layer to its own canvas: back ducks behind the page, front
-  // ducks above the frosted panels
-  camera.layers.set(BACK_LAYER);
-  backRenderer.render(scene, camera);
-  camera.layers.set(FRONT_LAYER);
-  frontRenderer.render(scene, camera);
+  renderLayers();
 
   requestAnimationFrame(tick);
 }
 
-// Draw one frame immediately so the ducks are on screen from the start,
-// then hand over to the animation loop.
-refreshAvoidRects();
-camera.layers.set(BACK_LAYER);
-backRenderer.render(scene, camera);
-camera.layers.set(FRONT_LAYER);
-frontRenderer.render(scene, camera);
-tick();
+tick(); // draws the first frame immediately
 
 // debug handle + secret-mode API (harmless in production)
 window.__bg3d = { scene, camera, backRenderer, frontRenderer, ducks, dust, CONFIG, setDuckCount };

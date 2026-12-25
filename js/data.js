@@ -71,8 +71,9 @@ const CATEGORIES = [
      timeframe  optional string
      featured   optional: true gives the card the full width of the page
      image      path to the card's picture; without one, see above
-     imageFocus optional: which height of a tall picture the card shows,
-                from "0%" (top) to "100%" (bottom); the middle if omitted
+     imageFocus optional: which part of the picture stays visible when the
+                card crops it, "across down": "0% 0%" is the top left,
+                "100% 100%" the bottom right; the middle if omitted
      preview    optional: what the card shows while the mouse is over it —
                 a short silent clip (.mp4, 5–8 s, about 720px wide, under
                 1 MB) or a second picture, which drifts slowly
@@ -108,6 +109,7 @@ const PROJECTS = [
     role: "Technical Artist — Go360",
     timeframe: "2025 — 2026",
     image: "public/Images/Wevr_TheBlu-Dolphin.webp",
+    imageFocus: "97% 100%", // keeps the studio's logo whole
     preview: "public/Images/Wevr_TheBlu-lab.webp",
     summary:
       "A large-scale free-roam VR experience that immerses visitors in Taiwan's underwater world. Guests physically walk through the venue in headsets, exploring coral reefs, shipwrecks and the deep ocean — guided by an AI robot, BT-11, on a mission to protect endangered white dolphins. Co-produced by VIVERSE, Wevr and Taiwan's Ministry of Culture, showing at VIVELAND VR Theme Park in Kaohsiung.",
@@ -134,7 +136,7 @@ const PROJECTS = [
     category: "university",
     title: "ARVI — Autonomous Robotic Virtual Intelligence",
     image: "public/Images/ARVI.webp",
-    imageFocus: "45%", // the face, just below the poster title
+    imageFocus: "50% 45%", // the face, just below the poster title
     preview: "public/Videos/previews/ARVI.mp4",
     badge: "MR",
     role: "MR Developer",

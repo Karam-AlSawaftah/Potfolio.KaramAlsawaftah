@@ -17,6 +17,14 @@
     return node;
   }
 
+  // The red star is drawn in CSS: as a character it looks different per browser.
+  function starred(node) {
+    const star = el("i", "star");
+    star.setAttribute("aria-hidden", "true");
+    node.prepend(star, " ");
+    return node;
+  }
+
   function chipList(items, className) {
     const ul = el("ul", className);
     items.forEach((item) => ul.appendChild(el("li", "chip", item)));
@@ -665,7 +673,7 @@
     img.src = project.image;
     img.alt = ""; // the title right below says the same
     img.loading = "lazy";
-    if (project.imageFocus) img.style.objectPosition = `50% ${project.imageFocus}`;
+    if (project.imageFocus) art.style.setProperty("--focus", project.imageFocus);
     art.appendChild(img);
     art.appendChild(el("span", "badge card-art-badge", project.badge || "XR"));
     card.appendChild(art);
@@ -946,7 +954,7 @@
 
     // panel
     const panel = el("div", "secret-panel");
-    panel.appendChild(el("p", "secret-title", "✱ Secret Mode"));
+    panel.appendChild(starred(el("p", "secret-title", "Secret Mode")));
 
     const fpsRow = el("div", "secret-row");
     fpsRow.appendChild(el("span", "secret-label", "FPS"));
@@ -1061,7 +1069,8 @@
       } else {
         unlocked = true;
         btn.classList.add("is-unlocked");
-        label.textContent = "✱ secret mode";
+        label.textContent = "secret mode";
+        starred(label);
         setOpen(true);
       }
     });

@@ -15,13 +15,14 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 const DUCK_MODEL = "public/models/bobby.gltf";
 
 const CONFIG = {
-  duckCount: 24,
+  duckCount: 20,
+  duckSize: [0.7, 1.55], // smallest … biggest
   depth: [-8, 1], // z range (camera sits at z = 14)
   swim: 0.5, // wandering force strength
   buoyancy: 0.35, // gentle bobbing force
   damping: 0.55, // velocity lost per second (water drag)
   restitution: 0.8, // bounciness of collisions
-  mouseRadius: 3.4, // world-space reach of the cursor push
+  mouseRadius: 3.9, // world-space reach of the cursor push
   mouseForce: 30, // at full cursor speed; a resting cursor doesn't push, so ducks can be clicked
   pokeSquash: 0.4, // how flat a clicked duck gets (0–1)
   pokeSpin: 11, // extra spin from a click
@@ -75,7 +76,8 @@ if (reducedMotion) {
 const isMobile =
   window.matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 560;
 if (isMobile) {
-  CONFIG.duckCount = 12;
+  CONFIG.duckCount = 10;
+  CONFIG.duckSize = [0.56, 1.3];
   CONFIG.parallax = 0;
   CONFIG.textMargin = 28; // content spans nearly the full width on phones
 }
@@ -306,7 +308,7 @@ function boundsAt(z) {
 
 function spawnDuck() {
   const duck = makeDuck();
-  const scale = rand(0.45, 1.05);
+  const scale = rand(...CONFIG.duckSize);
   duck.scale.setScalar(scale);
 
   const radius = 1.0 * scale; // rough bounding sphere of the duck
@@ -750,23 +752,42 @@ const lens = (() => {
 lens.resize();
 
 /* Quality safety net: if the device can't hold a smooth frame rate, step down —
-   first the blur, then the resolution. It never steps back up, so no flicker. */
+   first the blur, then the resolution. It never steps back up, so no flicker.
+   Some browsers cap every page at 30 fps (battery saving). Lower quality can't
+   help there, so before the first step it holds the picture still for a few
+   frames: if they are just as far apart with nothing to draw, it isn't us. */
 const RATIOS = [1.5, 1.25];
-const pace = { frames: 0, time: 0 };
+const pace = { frames: 0, time: 0, limit: 1 / 40, probe: null, probed: false };
 function watchPace(frameTime) {
   if (frameTime > 0.25) return; // tab was in the background
   pace.frames++;
   pace.time += frameTime;
   if (pace.time < 2) return;
-  const slow = pace.time / pace.frames > 1 / 40;
+  const slow = pace.time / pace.frames > pace.limit;
   pace.frames = pace.time = 0;
   if (!slow) return;
+  if (!pace.probed) {
+    pace.probe = [];
+    return;
+  }
   if (lens.enabled) {
     lens.enabled = false;
     return;
   }
   const lower = RATIOS.find((r) => r < backRenderer.getPixelRatio());
   if (lower) [backRenderer, frontRenderer].forEach((r) => r.setPixelRatio(lower));
+}
+
+// True while the frames above are being timed; tick() draws nothing then.
+function probing(frameTime) {
+  if (!pace.probe) return false;
+  pace.probe.push(frameTime);
+  if (pace.probe.length < 9) return true;
+  const idle = pace.probe.slice(3).sort((a, b) => a - b)[3]; // the first ones still finish old work
+  pace.limit = Math.max(pace.limit, idle * 1.25);
+  pace.probed = true;
+  pace.probe = null;
+  return false;
 }
 
 function renderLayers() {
@@ -1059,6 +1080,10 @@ let frameCount = 0;
 
 function tick() {
   const frameTime = clock.getDelta();
+  if (probing(frameTime)) {
+    requestAnimationFrame(tick);
+    return;
+  }
   if (frameCount > 60) watchPace(frameTime); // the first second is all loading
   const dt = Math.min(frameTime, 0.05); // clamp: no physics explosions after tab-switch
   const t = clock.getElapsedTime();
@@ -1123,4 +1148,4 @@ function tick() {
 tick(); // draws the first frame immediately
 
 // debug handle + secret-mode API (harmless in production)
-window.__bg3d = { scene, camera, backRenderer, frontRenderer, ducks, dust, useEnvironment, lens, watchPace, CONFIG, setDuckCount, pokeDuck };
+window.__bg3d = { scene, camera, backRenderer, frontRenderer, ducks, dust, useEnvironment, lens, watchPace, pace, CONFIG, setDuckCount, pokeDuck };

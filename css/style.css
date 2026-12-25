@@ -172,6 +172,28 @@ main:focus {
   outline: none;
 }
 
+/* The red star, drawn as a shape: as a character (✱) every browser picks its own
+   font for it, and Safari's is hairline thin. Its size follows font-size. */
+.star,
+.hero-portrait::after,
+.hero-meta::before,
+.hero::after,
+.xp-points li::before,
+.contact-card::after,
+.modal-highlights li::before {
+  --star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M39 0h22v100H39z'/%3E%3Cpath d='M39 0h22v100H39z' transform='rotate(60 50 50)'/%3E%3Cpath d='M39 0h22v100H39z' transform='rotate(120 50 50)'/%3E%3C/svg%3E");
+  content: "";
+  display: inline-block;
+  width: 0.66em;
+  height: 0.66em;
+  background: var(--red);
+  -webkit-mask: var(--star) center / contain no-repeat;
+  mask: var(--star) center / contain no-repeat;
+}
+.star {
+  background: currentColor;
+}
+
 .wrap {
   max-width: var(--max-width);
   margin: 0 auto;
@@ -360,13 +382,10 @@ main:focus {
   border-radius: var(--radius);
 }
 .hero-portrait::after {
-  content: "✱";
   position: absolute;
-  top: -16px;
-  left: -14px;
+  top: -12px;
+  left: -15px;
   font-size: 1.8rem;
-  line-height: 1;
-  color: var(--red);
   z-index: 2;
 }
 
@@ -390,8 +409,7 @@ main:focus {
   font-weight: 600;
 }
 .hero-meta::before {
-  content: "✱ ";
-  color: var(--red);
+  margin-right: 0.35em;
 }
 
 .hero-actions {
@@ -404,13 +422,10 @@ main:focus {
 
 /* big red starburst in the hero corner */
 .hero::after {
-  content: "✱";
   position: absolute;
   right: 4%;
   bottom: 8%;
   font-size: clamp(4rem, 9vw, 7.5rem);
-  color: var(--red);
-  line-height: 1;
   pointer-events: none;
 }
 
@@ -619,6 +634,7 @@ section.block {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: var(--focus, center); /* imageFocus in data.js */
   display: block;
 }
 /* hover preview: fades in over the picture — see setupCardPreview() in main.js */
@@ -636,6 +652,8 @@ section.block {
   opacity: 1;
 }
 img.card-preview {
+  object-position: var(--focus, center);
+  transform-origin: var(--focus, center);
   scale: 1.02;
   transition: opacity 0.35s ease, scale 6s ease-out;
 }
@@ -752,14 +770,19 @@ img.card-preview.is-showing {
   text-underline-offset: 3px;
 }
 
-/* a card on a row of its own: picture beside the text */
+/* a card on a row of its own: picture beside the text, or above it where that
+   would leave the picture too narrow */
 @media (min-width: 721px) {
   .project-card.is-wide {
     grid-column: 1 / -1;
+  }
+}
+@media (min-width: 1040px) {
+  .project-card.is-wide {
     flex-direction: row;
   }
   .is-wide .card-art {
-    flex: 0 0 56%;
+    flex: 0 0 58%;
     aspect-ratio: auto;
     min-height: 380px;
   }
@@ -771,8 +794,8 @@ img.card-preview.is-showing {
     font-size: 1.6rem;
   }
   .is-wide .card-summary {
-    -webkit-line-clamp: 5;
-    line-clamp: 5;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
   }
   .is-wide .card-links {
     margin-top: 0;
@@ -882,12 +905,10 @@ img.card-preview.is-showing {
   position: relative;
 }
 .xp-points li::before {
-  content: "✱";
   position: absolute;
   left: 0;
   font-size: 0.7em;
-  top: 0.35em;
-  color: var(--red);
+  top: 0.88em;
 }
 
 /* ============================================================
@@ -994,14 +1015,11 @@ img.card-preview.is-showing {
   overflow: hidden;
 }
 .contact-card::after {
-  content: "✱";
   position: absolute;
-  right: -14px;
-  top: -30px;
+  right: 4px;
+  top: -12px;
   font-size: 7rem;
-  color: var(--red);
   opacity: 0.5;
-  line-height: 1;
   pointer-events: none;
 }
 .contact-info {
@@ -1277,12 +1295,10 @@ body.modal-open {
   position: relative;
 }
 .modal-highlights li::before {
-  content: "✱";
   position: absolute;
   left: 0;
-  top: 0.3em;
+  top: 0.8em;
   font-size: 0.75em;
-  color: var(--red);
 }
 .modal-links {
   display: flex;

@@ -23,7 +23,9 @@
     <!-- fonts and Three.js are served from this site, so visiting it contacts no third party -->
     <link rel="preload" href="public/fonts/archivo-black-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="public/fonts/poppins-400.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="css/style.css" />
+    <!-- ?v= : raise the number on all four files (here and at the bottom) and in privacy.html
+         with every update, so nobody gets new files mixed with saved old ones -->
+    <link rel="stylesheet" href="css/style.css?v=2" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -164,8 +166,8 @@
       <span>Built with plain HTML, CSS &amp; JS · <a href="privacy.html">Privacy</a></span>
     </footer>
 
-    <script src="js/data.js"></script>
-    <script src="js/main.js"></script>
+    <script src="js/data.js?v=2"></script>
+    <script src="js/main.js?v=2"></script>
     <script type="importmap">
       {
         "imports": {
@@ -174,6 +176,6 @@
         }
       }
     </script>
-    <script type="module" src="js/background3d.js"></script>
+    <script type="module" src="js/background3d.js?v=2"></script>
   </body>
 </html>

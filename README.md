@@ -32,7 +32,16 @@ Everything lives in `js/data.js`:
 - **Images** — export as WebP, about 1400px wide, so the page stays fast.
 - **Skills / languages / education / experience / contact** — edit the matching arrays.
 
-`index.html` and `css/style.css` never need to change for content updates.
+`css/style.css` never needs to change for content updates.
+
+## Publishing
+
+Raise the version number before pushing, so browsers fetch the new files instead of mixing
+them with saved old ones. This raises `?v=2` to `?v=3`, and so on:
+
+```
+perl -pi -e 's/\?v=(\d+)/"?v=".($1+1)/ge' index.html privacy.html
+```
 
 ## Privacy
 

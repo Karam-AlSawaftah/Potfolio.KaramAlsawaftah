@@ -35,12 +35,18 @@
   --bg-raise: #181920;
   --bg-card: #14151b;
   --line: #2c2e38;
+  --control: #6b6d78; /* borders of buttons and filters at rest */
+  /* yellow marks what matters: your name, section titles, the main button,
+     links, and whatever is selected or under the cursor */
   --yellow: #f7d566;
   --yellow-bright: #ffe58a;
+  --title-fade: linear-gradient(180deg, #ffe58a 15%, #f2a83b 95%); /* big titles */
+  --badge: #8fb4ff; /* the VR / AR / MR badges — the only cool colour, so keep it to these */
   --red: #d84433;
-  --red-soft: rgba(216, 68, 51, 0.2);
-  --text: #f7e6ad;
-  --text-dim: #d6c797;
+  --red-text: #ff6f5c; /* small red text: plain --red is hard to read on black */
+  --heading: #f6f1e4; /* card titles, job titles and other small headings */
+  --text: #e4dfd3;
+  --text-dim: #c9c5bb;
   --max-width: 1100px;
   --radius: 6px;
   --font-display: "Archivo Black", "Arial Black", sans-serif;
@@ -219,7 +225,7 @@ code {
   gap: 14px;
   font-weight: 600;
   font-size: 0.95rem;
-  color: var(--yellow);
+  color: var(--text);
 }
 .header-tag::after {
   content: "2026";
@@ -235,7 +241,7 @@ code {
   gap: 26px;
 }
 .site-nav a {
-  color: var(--yellow);
+  color: var(--text);
   font-size: 0.92rem;
   font-weight: 600;
 }
@@ -254,9 +260,9 @@ code {
 .nav-toggle {
   display: none;
   background: none;
-  border: 2px solid var(--yellow);
+  border: 2px solid var(--control);
   border-radius: 4px;
-  color: var(--yellow);
+  color: var(--heading);
   font-size: 1.2rem;
   line-height: 1;
   padding: 7px 12px;
@@ -281,7 +287,7 @@ code {
   font-weight: 700;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--yellow);
+  color: var(--text);
   margin-bottom: 22px;
 }
 .hero-kicker::before {
@@ -397,8 +403,8 @@ code {
   font-size: 0.95rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  border: 2px solid var(--yellow);
-  color: var(--yellow);
+  border: 2px solid var(--control);
+  color: var(--heading);
   transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.15s, scale 0.15s, filter 0.15s;
 }
 .btn:hover {
@@ -415,9 +421,9 @@ code {
   color: #131313;
 }
 .btn-ghost:hover {
-  border-color: var(--red);
+  border-color: var(--yellow);
   color: var(--yellow-bright);
-  background: var(--red-soft);
+  background: rgba(247, 213, 102, 0.1);
 }
 
 /* ============================================================
@@ -447,7 +453,7 @@ section.block {
   font-weight: 700;
   letter-spacing: 0.24em;
   text-transform: uppercase;
-  color: var(--yellow);
+  color: var(--text);
 }
 .section-head .kicker::before {
   content: "";
@@ -467,7 +473,7 @@ section.block {
 }
 
 /* ============================================================
-   ABOUT — justified yellow paragraph like the PDF
+   ABOUT — justified paragraph like the PDF
    ============================================================ */
 .about-text {
   font-size: 1.06rem;
@@ -493,9 +499,9 @@ section.block {
 }
 .pill {
   padding: 9px 18px;
-  border: 2px solid var(--yellow);
+  border: 2px solid var(--control);
   border-radius: 4px;
-  color: var(--yellow);
+  color: var(--text);
   background: var(--bg-card); /* solid, so ducks pass behind the label */
   cursor: pointer;
   font-family: var(--font-body);
@@ -517,6 +523,7 @@ section.block {
 .pill:hover,
 .pill[aria-pressed="true"] {
   background: var(--yellow);
+  border-color: var(--yellow);
   color: #131313;
 }
 
@@ -635,9 +642,9 @@ img.card-preview.is-showing {
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--yellow);
+  color: var(--badge);
   background: rgba(12, 13, 17, 0.85);
-  border: 1px solid var(--yellow);
+  border: 1px solid var(--badge);
   padding: 4px 10px;
   border-radius: 4px;
 }
@@ -658,7 +665,7 @@ img.card-preview.is-showing {
 }
 .card-title {
   font-size: 1.05rem;
-  color: var(--yellow);
+  color: var(--heading);
 }
 .card-time {
   font-size: 0.75rem;
@@ -670,7 +677,7 @@ img.card-preview.is-showing {
 .card-role {
   font-size: 0.85rem;
   font-weight: 700;
-  color: var(--red);
+  color: var(--red-text);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -695,7 +702,7 @@ img.card-preview.is-showing {
 .chip {
   font-size: 0.74rem;
   font-weight: 600;
-  color: var(--yellow);
+  color: var(--text);
   background: var(--bg-raise);
   border: 1px solid var(--line);
   padding: 4px 11px;
@@ -739,7 +746,7 @@ img.card-preview.is-showing {
 }
 .xp-role {
   font-size: 1.15rem;
-  color: var(--yellow);
+  color: var(--heading);
 }
 .xp-company {
   color: var(--text-dim);
@@ -750,7 +757,7 @@ img.card-preview.is-showing {
 }
 .xp-period {
   font-size: 0.85rem;
-  color: var(--red);
+  color: var(--red-text);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -826,10 +833,10 @@ img.card-preview.is-showing {
 
 .edu-degree {
   font-size: 0.95rem;
-  color: var(--yellow);
+  color: var(--heading);
 }
 .edu-field {
-  color: var(--red);
+  color: var(--red-text);
   font-size: 0.85rem;
   font-weight: 700;
   margin-top: 6px;
@@ -846,7 +853,7 @@ img.card-preview.is-showing {
   font-family: var(--font-body);
   font-weight: 700;
   font-size: 0.95rem;
-  color: var(--yellow);
+  color: var(--heading);
   margin-bottom: 12px;
   text-transform: none;
 }
@@ -860,11 +867,11 @@ img.card-preview.is-showing {
 .lang-name {
   font-family: var(--font-body);
   font-weight: 700;
-  color: var(--yellow);
+  color: var(--heading);
 }
 .lang-level {
   font-size: 0.78rem;
-  color: var(--red);
+  color: var(--red-text);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -994,6 +1001,18 @@ img.card-preview.is-showing {
   color: var(--yellow);
   margin-bottom: 20px;
 }
+/* the big titles catch the light from above, like the ducks */
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .hero h1,
+  .section-head h2,
+  .privacy h1 {
+    background: var(--title-fade) 0 0 / 100% 1.1em; /* one line tall, so every line fades alike */
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
 .privacy h2 {
   font-size: 1.1rem;
   color: var(--yellow);
@@ -1122,15 +1141,15 @@ body.modal-open {
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--yellow);
-  border: 1px solid var(--yellow);
+  color: var(--badge);
+  border: 1px solid var(--badge);
   padding: 3px 10px;
   border-radius: 4px;
   margin-bottom: 14px;
 }
 .modal-title {
   font-size: clamp(1.4rem, 3.5vw, 2rem);
-  color: var(--yellow);
+  color: var(--heading);
 }
 .modal-role {
   margin-top: 10px;
@@ -1138,7 +1157,7 @@ body.modal-open {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--red);
+  color: var(--red-text);
 }
 .modal-time {
   display: inline-block;

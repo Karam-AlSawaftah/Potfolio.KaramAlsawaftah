@@ -12,7 +12,6 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-
 const DUCK_MODEL = "public/models/bobby.gltf";
 
 const CONFIG = {
@@ -30,12 +29,17 @@ const CONFIG = {
   textForce: 3, // strength of the push away from text/content areas (soft — ducks still drift across sometimes)
   coverMargin: 26, // px — front ducks finish sinking behind the page this far before they'd touch content
   coverFade: 0.18, // seconds that takes
+  focus: [-2, -8], // z where ducks start to blur … and are blurred the most
+  blur: 3, // px, for the most distant ducks (0 = off)
   textMargin: 46, // px halo around each content rect where the push applies
   scrollForce: 0.012, // how hard scrolling drags the flock
   maxSpeed: 7,
   spin: 0.5, // ambient tumbling torque
   spinDamping: 0.35,
   maxSpin: 3,
+  righting: 2.4, // how strongly ducks roll back upright, like a weighted bath duck
+  rightingDamping: 1.1, // higher = fewer wobbles before they settle
+  sway: 0.22, // radians a settled duck still rocks
   parallax: 0.4, // camera sway following the mouse
 };
 
@@ -65,9 +69,9 @@ if (reducedMotion) {
   CONFIG.parallax = 0;
 }
 
-// Mobile / small-screen tier: phones can't afford two antialiased 2x-DPR
-// canvases with a full flock. Fewer ducks & motes, no antialias, capped
-// pixel ratio, no parallax (there's no cursor to follow on touch).
+// Mobile / small-screen tier: fewer ducks & motes, no distance blur and no
+// parallax (there's no cursor to follow on touch). Edges and resolution match
+// the desktop; watchPace() lowers them on phones that can't keep up.
 const isMobile =
   window.matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 560;
 if (isMobile) {
@@ -78,8 +82,18 @@ if (isMobile) {
 
 /* ---------- stage ---------- */
 
+/* Three.js mixes fog in after tone mapping when drawing straight to a canvas, but
+   before it when drawing to a texture (the lens below) — far ducks came out grey
+   on one and yellow on the other. Mix it in before, everywhere, with the colour
+   written into the shader because three converts the uniform differently too. */
+const FOG_COLOR = new THREE.Color(0x0f1a3a); // distant ducks sink into a deep, cool blue
+const fogValue = `vec3(${FOG_COLOR.toArray().map((v) => v.toFixed(5)).join(", ")})`;
+THREE.ShaderChunk.tonemapping_fragment =
+  THREE.ShaderChunk.fog_fragment.replace("fogColor", fogValue) + "\n" + THREE.ShaderChunk.tonemapping_fragment;
+THREE.ShaderChunk.fog_fragment = "";
+
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x0c0d11, 14, 30);
+scene.fog = new THREE.Fog(FOG_COLOR, 14, 29);
 
 const CAM_Z = 14;
 // guard against a zero-sized viewport at load (hidden tab/pane) — an
@@ -99,38 +113,104 @@ function makeLayer(id, zIndex) {
   c.setAttribute("aria-hidden", "true");
   c.style.zIndex = zIndex;
   document.body.prepend(c);
-  const r = new THREE.WebGLRenderer({ alpha: true, antialias: !isMobile });
+  const r = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   r.setClearColor(0x000000, 0); // transparent — page glows show through
-  r.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.25 : 2));
+  r.setPixelRatio(Math.min(devicePixelRatio, 2));
   r.setSize(innerWidth, innerHeight);
-  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMapping = THREE.NeutralToneMapping; // keeps the yellow rich; ACES washed it out
+  r.toneMappingExposure = 1.1;
   c.appendChild(r.domElement);
   return r;
 }
 const BACK_LAYER = 0;
 const FRONT_LAYER = 1;
+const DUST_LAYER = 2;
 const backRenderer = makeLayer("bg3d-back", "-1");
 const frontRenderer = makeLayer("bg3d-front", "40");
 
-/* image-based environment lighting so PBR/metallic materials in the
-   model read correctly (a metalness-1 material is black without this) */
-const pmrem = new THREE.PMREMGenerator(backRenderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+/* What the glossy ducks reflect: a dark studio with a big warm softbox above,
+   a cool strip on one side and a red glow behind, matching the site. */
+function makeStudio() {
+  const studio = new THREE.Scene();
+  const panel = (color, strength, w, h, x, y, z) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(strength), side: THREE.DoubleSide })
+    );
+    m.position.set(x, y, z);
+    m.lookAt(0, 0, 0);
+    studio.add(m);
+  };
+  studio.add(
+    new THREE.Mesh(
+      new THREE.SphereGeometry(20, 32, 16),
+      new THREE.MeshBasicMaterial({ color: 0x6b5a48, side: THREE.BackSide })
+    )
+  );
+  panel(0xfff0d6, 24, 6, 3.6, 3, 8, 7); // softbox
+  panel(0xcfe0ff, 6, 1.6, 9, -9, 3, 5); // side strip
+  panel(0xff3010, 1.6, 12, 5, -4, -3, -10); // red glow behind
+  return studio;
+}
+// One map per canvas: a map made by one renderer is black in the other.
+const reflectionMaps = (room, blur) =>
+  [backRenderer, frontRenderer].map((r) => {
+    const pmrem = new THREE.PMREMGenerator(r);
+    const map = pmrem.fromScene(room, blur).texture;
+    pmrem.dispose();
+    return map;
+  });
+const environments = reflectionMaps(makeStudio(), 0.01);
+const outlineEnvironments = reflectionMaps(new RoomEnvironment(), 0.04);
 
-/* near-neutral lights — let the model's own texture colors show,
-   with just a hint of the site's warm/red mood.
-   enableAll() so they light ducks on both the back and front layers. */
-const ambient = new THREE.AmbientLight(0xfff6e0, 0.35);
-scene.add(ambient);
-const key = new THREE.DirectionalLight(0xffffff, 1.2);
-key.position.set(6, 8, 10);
+/* enableAll() so the lights reach ducks on both the back and front layers */
+const key = new THREE.DirectionalLight(0xfff1dc, 1.1);
+key.position.set(5, 9, 9);
 scene.add(key);
-const rim = new THREE.DirectionalLight(0xd84433, 0.5);
-rim.position.set(-8, -4, -6);
+const rim = new THREE.DirectionalLight(0xff4a22, 0.8);
+rim.position.set(-8, -2, -6);
 scene.add(rim);
-[ambient, key, rim].forEach((l) => l.layers.enableAll());
+[key, rim].forEach((l) => l.layers.enableAll());
 
 /* ---------- the duck ---------- */
+
+/* The model comes with an outline shell, shaded like brushed metal: white below,
+   fading to grey and black towards the top and in the creases. It reflects a
+   plain bright room instead of the ducks' studio, which would tint it. */
+const outlineMaterials = new Set();
+function useEnvironment(layer) {
+  scene.environment = environments[layer];
+  outlineMaterials.forEach((m) => (m.envMap = outlineEnvironments[layer]));
+}
+
+/* Glossy vinyl. The eyes are only painted on the texture, so dark texels are
+   made shinier than the body; and a warm glow along the silhouette separates
+   ducks from the dark page and from each other. */
+function vinyl(map) {
+  const mat = new THREE.MeshPhysicalMaterial({
+    map,
+    color: new THREE.Color().setRGB(1, 1.72, 1), // nudge the orange texture to duck yellow
+    roughness: 0.5,
+    metalness: 0,
+    clearcoat: 1, // the sharp, wet-looking highlight
+    clearcoatRoughness: 0.09,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(0.08, roughnessFactor, smoothstep(0.02, 0.2, diffuseColor.r));`
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+        totalEmissiveRadiance += vec3(1.0, 0.55, 0.16) * pow(edge, 3.5) * 0.4;`
+      );
+  };
+  return mat;
+}
 
 // Load the real duck model, normalized so its bounding sphere has radius 1
 // (that keeps the physics radii below correct). Falls back to a primitive
@@ -145,14 +225,8 @@ try {
   // Ensure all texture maps use the proper color space
   model.traverse((obj) => {
     if (!obj.isMesh) return;
-
-    obj.material = obj.material.clone();
-
-    if (obj.material.map) {
-      obj.material.map.colorSpace = THREE.SRGBColorSpace;
-    }
-
-    obj.material.needsUpdate = true;
+    if (obj.material.name === "Outline") outlineMaterials.add(obj.material);
+    else obj.material = vinyl(obj.material.map);
   });
 
   const sphere = new THREE.Box3()
@@ -250,7 +324,7 @@ function spawnDuck() {
   }
 
   // spawn in a completely random orientation — ducks tumble freely
-  duck.rotation.set(rand(0, Math.PI * 2), rand(0, Math.PI * 2), rand(0, Math.PI * 2));
+  duck.rotation.set(rand(-0.4, 0.4), rand(0, Math.PI * 2), rand(-0.4, 0.4));
   duck.userData = {
     vel: new THREE.Vector3(rand(-0.5, 0.5), rand(-0.3, 0.3), rand(-0.2, 0.2)),
     angVel: new THREE.Vector3(rand(-0.7, 0.7), rand(-0.7, 0.7), rand(-0.7, 0.7)),
@@ -271,7 +345,10 @@ function spawnDuck() {
   if (canFront) {
     duck.traverse((o) => {
       if (!o.isMesh) return;
+      const { onBeforeCompile } = o.material; // clone() leaves this out
       o.material = o.material.clone();
+      o.material.onBeforeCompile = onBeforeCompile;
+      if (o.material.name === "Outline") outlineMaterials.add(o.material);
       o.material.transparent = true; // set once: toggling it needs a shader recompile
       duck.userData.materials.push(o.material);
     });
@@ -292,7 +369,10 @@ function setDuckCount(n) {
   while (ducks.length > n) {
     const duck = ducks.pop();
     scene.remove(duck);
-    duck.userData.materials.forEach((m) => m.dispose());
+    duck.userData.materials.forEach((m) => {
+      m.dispose();
+      outlineMaterials.delete(m);
+    });
   }
   while (ducks.length < n) spawnDuck();
   return ducks.length;
@@ -359,6 +439,7 @@ const dust = (() => {
   points.renderOrder = -1;
   return points;
 })();
+dust.layers.set(DUST_LAYER); // drawn after the ducks, so it isn't blurred with them
 scene.add(dust);
 
 // Per-mote physics: the same forces the ducks feel — wandering drift, cursor
@@ -481,6 +562,7 @@ addEventListener("resize", () => {
   camera.updateProjectionMatrix();
   backRenderer.setSize(innerWidth, innerHeight);
   frontRenderer.setSize(innerWidth, innerHeight);
+  lens.resize();
 });
 
 /* ---------- text / content avoidance ----------
@@ -572,13 +654,130 @@ function updateDepth(duck, dt) {
     const dy = sy - Math.max(r.top, Math.min(sy, r.bottom));
     return dx * dx + dy * dy < reach * reach;
   });
+  // distance blur only exists on the back canvas, so a duck leaves the front one before it starts
+  const inFocus = duck.position.z > CONFIG.focus[0] + 0.3;
   const step = dt / CONFIG.coverFade;
-  d.front = Math.max(0, Math.min(1, d.front + (covers ? -step : step)));
+  d.front = Math.max(0, Math.min(1, d.front + (covers || !inFocus ? -step : step)));
+}
+
+/* Lens blur for the back canvas. The ducks are drawn into a texture with their
+   depth, then copied to the canvas while each pixel is averaged over a circle
+   that grows with distance. Dust is drawn afterwards so it stays crisp; the copy
+   passes the depth along so ducks still hide the dust behind them. */
+const lens = (() => {
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  target.depthTexture = new THREE.DepthTexture(1, 1);
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      tColor: { value: target.texture },
+      tDepth: { value: target.depthTexture },
+      px: { value: new THREE.Vector2() }, // one CSS pixel, in texture coordinates
+      near: { value: camera.near },
+      far: { value: camera.far },
+      focus: { value: new THREE.Vector2(CAM_Z - CONFIG.focus[0], CAM_Z - CONFIG.focus[1]) },
+      blur: { value: CONFIG.blur },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: `
+      #include <packing>
+      varying vec2 vUv;
+      uniform sampler2D tColor, tDepth;
+      uniform vec2 px, focus;
+      uniform float near, far, blur;
+
+      // blur radius of whatever is at uv, in CSS px; -1 where there is nothing
+      float radiusAt(vec2 uv) {
+        float depth = texture2D(tDepth, uv).x;
+        if (depth > 0.9999) return -1.0;
+        return blur * smoothstep(focus.x, focus.y, -perspectiveDepthToViewZ(depth, near, far));
+      }
+      vec2 spiral(int i) { // evenly spread points in a unit circle
+        float a = float(i) * 2.39996;
+        return vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 20.0);
+      }
+
+      void main() {
+        vec4 color = texture2D(tColor, vUv);
+        float own = radiusAt(vUv);
+        float r = own;
+        if (own < 0.0) // empty pixel: a blurred duck close by may spill into it
+          for (int i = 0; i < 20; i++) r = max(r, radiusAt(vUv + spiral(i) * blur * px));
+        if (r > 0.15) {
+          float n = 1.0;
+          for (int i = 0; i < 20; i++) {
+            vec2 uv = vUv + spiral(i) * r * px;
+            float other = radiusAt(uv);
+            if (other >= 0.0 && other < r * 0.5) continue; // a sharp duck in front must not smear
+            color += texture2D(tColor, uv);
+            n += 1.0;
+          }
+          color /= n;
+        }
+        // colours arrive multiplied by alpha; tone mapping needs them plain
+        gl_FragColor = vec4(color.rgb / max(color.a, 0.0001), color.a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.rgb *= gl_FragColor.a;
+        gl_FragDepth = texture2D(tDepth, vUv).x;
+      }`,
+    blending: THREE.NoBlending,
+    depthFunc: THREE.AlwaysDepth,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  quad.frustumCulled = false;
+  const size = new THREE.Vector2();
+  return {
+    enabled: !isMobile && CONFIG.blur > 0, // phones skip the extra pass
+    resize() {
+      backRenderer.getDrawingBufferSize(size);
+      target.setSize(size.x, size.y);
+      material.uniforms.px.value.set(1 / innerWidth, 1 / innerHeight);
+    },
+    render() {
+      backRenderer.setRenderTarget(target);
+      backRenderer.render(scene, camera);
+      backRenderer.setRenderTarget(null);
+      backRenderer.render(quad, camera);
+      camera.layers.set(DUST_LAYER);
+      backRenderer.autoClear = false;
+      backRenderer.render(scene, camera);
+      backRenderer.autoClear = true;
+    },
+  };
+})();
+lens.resize();
+
+/* Quality safety net: if the device can't hold a smooth frame rate, step down —
+   first the blur, then the resolution. It never steps back up, so no flicker. */
+const RATIOS = [1.5, 1.25];
+const pace = { frames: 0, time: 0 };
+function watchPace(frameTime) {
+  if (frameTime > 0.25) return; // tab was in the background
+  pace.frames++;
+  pace.time += frameTime;
+  if (pace.time < 2) return;
+  const slow = pace.time / pace.frames > 1 / 40;
+  pace.frames = pace.time = 0;
+  if (!slow) return;
+  if (lens.enabled) {
+    lens.enabled = false;
+    return;
+  }
+  const lower = RATIOS.find((r) => r < backRenderer.getPixelRatio());
+  if (lower) [backRenderer, frontRenderer].forEach((r) => r.setPixelRatio(lower));
 }
 
 function renderLayers() {
+  useEnvironment(BACK_LAYER);
   camera.layers.set(BACK_LAYER);
-  backRenderer.render(scene, camera);
+  if (lens.enabled) {
+    lens.render();
+  } else {
+    camera.layers.enable(DUST_LAYER);
+    backRenderer.render(scene, camera);
+  }
 
   // same ducks again, at their front opacity
   for (const duck of ducks) {
@@ -588,6 +787,7 @@ function renderLayers() {
     duck.traverse((o) => (d.front > 0 ? o.layers.enable(FRONT_LAYER) : o.layers.disable(FRONT_LAYER)));
   }
   camera.layers.set(FRONT_LAYER);
+  useEnvironment(FRONT_LAYER);
   frontRenderer.render(scene, camera);
   for (const duck of ducks) {
     duck.userData.materials.forEach((m) => (m.opacity = 1));
@@ -697,6 +897,31 @@ const tmp2 = new THREE.Vector3();
 const closest = new THREE.Vector3();
 const _spinQ = new THREE.Quaternion();
 
+// Ducks are bottom-heavy: whatever knocked them over, they roll back upright,
+// wobble a little and settle into a slow sway. Turning left/right stays free.
+const _up = new THREE.Vector3();
+const _upTarget = new THREE.Vector3();
+function rightDuck(duck, t, dt) {
+  const d = duck.userData;
+  const grip = 1 - Math.exp(-2 * d.poked); // let a clicked duck finish its spin first
+  _up.set(0, 1, 0).applyQuaternion(duck.quaternion);
+  _upTarget
+    .set(
+      Math.sin(t * 0.5 + d.wanderSeed) * CONFIG.sway,
+      1,
+      0.12 + Math.sin(t * 0.37 + d.wanderSeed * 1.6) * CONFIG.sway // leaning slightly towards the viewer
+    )
+    .normalize();
+  const angle = _up.angleTo(_upTarget);
+  tmp.crossVectors(_up, _upTarget);
+  if (tmp.lengthSq() < 1e-6) tmp.set(0, 0, angle > 1 ? 1 : 0); // exactly upside down: pick a side
+  else tmp.normalize();
+  d.angVel.addScaledVector(tmp, CONFIG.righting * Math.min(angle, 1.2) * grip * dt);
+  const k = Math.max(0, 1 - CONFIG.rightingDamping * grip * dt);
+  d.angVel.x *= k;
+  d.angVel.z *= k;
+}
+
 function applyForces(duck, t, dt) {
   const d = duck.userData;
 
@@ -717,6 +942,7 @@ function applyForces(duck, t, dt) {
   );
   d.angVel.addScaledVector(tmp, CONFIG.spin * dt);
   d.angVel.multiplyScalar(Math.max(0, 1 - CONFIG.spinDamping * dt));
+  rightDuck(duck, t, dt);
   // a freshly clicked duck may spin faster, easing back to the normal limit
   const maxSpin = CONFIG.maxSpin + CONFIG.pokeSpin * Math.exp(-2.5 * d.poked);
   if (d.angVel.length() > maxSpin) d.angVel.setLength(maxSpin);
@@ -832,7 +1058,9 @@ const clock = new THREE.Clock();
 let frameCount = 0;
 
 function tick() {
-  const dt = Math.min(clock.getDelta(), 0.05); // clamp: no physics explosions after tab-switch
+  const frameTime = clock.getDelta();
+  if (frameCount > 60) watchPace(frameTime); // the first second is all loading
+  const dt = Math.min(frameTime, 0.05); // clamp: no physics explosions after tab-switch
   const t = clock.getElapsedTime();
 
   // re-measure about twice a second to catch layout changes (filters, fonts)
@@ -881,8 +1109,10 @@ function tick() {
   updateDust(t, dt);
 
   // soft camera parallax toward the mouse
-  camera.position.x += (mouseNDC.x * CONFIG.parallax - camera.position.x) * 0.03;
-  camera.position.y += (mouseNDC.y * CONFIG.parallax - camera.position.y) * 0.03;
+  // (centred until there is one: mouseNDC starts far offscreen)
+  const sway = mouseActive ? CONFIG.parallax : 0;
+  camera.position.x += (mouseNDC.x * sway - camera.position.x) * 0.03;
+  camera.position.y += (mouseNDC.y * sway - camera.position.y) * 0.03;
   camera.lookAt(0, 0, 0);
 
   renderLayers();
@@ -893,4 +1123,4 @@ function tick() {
 tick(); // draws the first frame immediately
 
 // debug handle + secret-mode API (harmless in production)
-window.__bg3d = { scene, camera, backRenderer, frontRenderer, ducks, dust, CONFIG, setDuckCount, pokeDuck };
+window.__bg3d = { scene, camera, backRenderer, frontRenderer, ducks, dust, useEnvironment, lens, watchPace, CONFIG, setDuckCount, pokeDuck };

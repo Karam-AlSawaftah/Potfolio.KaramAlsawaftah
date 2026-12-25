@@ -168,15 +168,15 @@ const PROJECTS = [
    {
     id: "ARVI",
     category: "university",
-    title: "ARVI — Autonomus Robotic Virtual Intelligence",
+    title: "ARVI — Autonomous Robotic Virtual Intelligence",
     image: "public/Images/ARVI.jpg",
     badge: "MR",
     role: "MR Developer",
     summary:
-      "A mixed reality AI companion, built for our Sixth semester project, that interacts with the user in their physical space. The project explores how AI can be integrated into the identity of the AVRD course, creating a virtual friend that responds to the user's environment and actions. Answering questions, providing information, and engaging in playful interactions, the AI companion enhances the user's experience of mixed reality.",
+      "A mixed reality AI companion, built for our sixth-semester project, that interacts with the user in their physical space. The project explores how AI can be integrated into the identity of the AVRD course, creating a virtual friend that responds to the user's environment and actions. Answering questions, providing information, and engaging in playful interactions, the AI companion enhances the user's experience of mixed reality.",
     highlights: [
       "Brought AI into mixed reality, creating a virtual companion that interacts with the user in their physical space",
-      "made use of passthrough and spatial awareness to create a more immersive and interactive experience",
+      "Made use of passthrough and spatial awareness to create a more immersive and interactive experience",
     ],
     tech: ["Unity", "Mixed Reality", "Passthrough", "OpenXR"],
     links: [{
@@ -212,7 +212,7 @@ const PROJECTS = [
     title: "Bard Adventure — Arduino & Unity",
     role: "Electronics & Unity Developer",
     summary:
-      "A hybrid electronics and Unity project where players control a MIDI flute to play a bard character in a Rythym Duneon crawler game. The project combines physical electronics with digital gameplay, allowing players to interact with the game world through musical input.",
+      "A hybrid electronics and Unity project where players control a MIDI flute to play a bard character in a rhythm dungeon crawler game. The project combines physical electronics with digital gameplay, allowing players to interact with the game world through musical input.",
     highlights: [
       "Designed and built a MIDI flute using Arduino for physical interaction",
       "Integrated the MIDI input with Unity to control the bard character in-game",
@@ -264,7 +264,7 @@ const PROJECTS = [
     title: "Project DC",
     role: "Developer — Personal Project",
     summary:
-      "Project-DC(WIP) is a chaotic, story-driven arcade action game about a group of broke university students forced into intergalactic delivery work to avoid a predatory debt trap. this project is still in development.",
+      "Project DC (WIP) is a chaotic, story-driven arcade action game about a group of broke university students forced into intergalactic delivery work to avoid a predatory debt trap. This project is still in development.",
     highlights: [
       "Developed the core gameplay mechanics for the VR game",
       "Developed a Multi Physics system to handle complex interactions and collisions between a moving ship which holds the players and the environment",
@@ -290,7 +290,7 @@ const EXPERIENCE = [
       "Maintain and manage VR headsets, professional cameras, motion capture suits, and other lab equipment across multiple product varieties",
       "Maintain electronics equipment, including microcontrollers, sensors, and individual components used for prototyping",
       "Support students with coding and 3D real-time rendering using various tools and software",
-      "Assist with interaction design for XR equipment and guide students through electronics and electronics experiments",
+      "Assist with interaction design for XR equipment and guide students through electronics experiments",
     ]
   },
   {

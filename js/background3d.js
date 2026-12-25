@@ -5,6 +5,7 @@
    - the cursor pushes ducks around
    - ducks bounce off the edges of the visible window
    - scrolling drags the flock with inertia
+   - clicking a duck makes it squash, spin and send out a ripple
    Purely decorative: sits behind the page, never blocks clicks.
    ============================================================ */
 import * as THREE from "three";
@@ -22,7 +23,10 @@ const CONFIG = {
   damping: 0.55, // velocity lost per second (water drag)
   restitution: 0.8, // bounciness of collisions
   mouseRadius: 3.4, // world-space reach of the cursor push
-  mouseForce: 30,
+  mouseForce: 30, // at full cursor speed; a resting cursor doesn't push, so ducks can be clicked
+  pokeSquash: 0.4, // how flat a clicked duck gets (0–1)
+  pokeSpin: 11, // extra spin from a click
+  pokeHalo: 12, // px of forgiveness around a duck when clicking
   textForce: 3, // strength of the push away from text/content areas (soft — ducks still drift across sometimes)
   coverMargin: 26, // px — front ducks finish sinking behind the page this far before they'd touch content
   coverFade: 0.18, // seconds that takes
@@ -56,6 +60,8 @@ if (reducedMotion) {
   CONFIG.maxSpeed = 2;
   CONFIG.spin *= 0.4;
   CONFIG.maxSpin = 1;
+  CONFIG.pokeSquash = 0.15;
+  CONFIG.pokeSpin = 0;
   CONFIG.parallax = 0;
 }
 
@@ -249,6 +255,8 @@ function spawnDuck() {
     vel: new THREE.Vector3(rand(-0.5, 0.5), rand(-0.3, 0.3), rand(-0.2, 0.2)),
     angVel: new THREE.Vector3(rand(-0.7, 0.7), rand(-0.7, 0.7), rand(-0.7, 0.7)),
     radius,
+    scale,
+    poked: Infinity, // seconds since the last click on this duck
     mass: scale * scale * scale,
     phase: rand(0, Math.PI * 2),
     bobSpeed: rand(0.6, 1.2),
@@ -443,8 +451,12 @@ function updateDust(t, dt) {
 const mouseNDC = new THREE.Vector2(10, 10); // offscreen until first move
 const raycaster = new THREE.Raycaster();
 let mouseActive = false;
+let mouseStir = 0; // 0 = resting, 1 = sweeping fast; fades in tick()
+let hoverTarget = null; // element under a real mouse, for the duck cursor
 
 addEventListener("pointermove", (e) => {
+  mouseStir = Math.min(1, mouseStir + Math.hypot(e.movementX, e.movementY) / 300);
+  hoverTarget = e.pointerType === "mouse" ? e.target : null;
   mouseNDC.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   mouseActive = true;
 });
@@ -552,11 +564,8 @@ function avoidText(duck, dt) {
 function updateDepth(duck, dt) {
   const d = duck.userData;
   if (!d.canFront) return;
-  _proj.copy(duck.position).project(camera);
-  const sx = (_proj.x * 0.5 + 0.5) * innerWidth;
-  const sy = (-_proj.y * 0.5 + 0.5) * innerHeight;
-  const pxPerUnit = innerHeight / (2 * Math.tan(fovRad / 2) * (CAM_Z - duck.position.z));
-  const reach = d.radius * pxPerUnit + CONFIG.coverMargin;
+  const { x: sx, y: sy, r } = screenCircle(duck);
+  const reach = r + CONFIG.coverMargin;
 
   const covers = cover.rects.some((r) => {
     const dx = sx - Math.max(r.left, Math.min(sx, r.right));
@@ -585,6 +594,102 @@ function renderLayers() {
   }
 }
 
+/* ---------- clicking ducks ---------- */
+
+// Projected circle of a duck, in screen pixels.
+function screenCircle(duck) {
+  _proj.copy(duck.position).project(camera);
+  return {
+    x: (_proj.x * 0.5 + 0.5) * innerWidth,
+    y: (-_proj.y * 0.5 + 0.5) * innerHeight,
+    r: (duck.userData.radius * innerHeight) / (2 * Math.tan(fovRad / 2) * (CAM_Z - duck.position.z)),
+  };
+}
+
+// Real controls keep their clicks, and ducks hidden behind solid panels don't count.
+const DUCK_BLOCKERS = [
+  "a", "button", "input", "video", ".site-header", ".project-card", ".xp-item", ".edu-item",
+  ".skill-group", ".lang-item", ".contact-card", ".hero-portrait", ".secret-panel", ".modal-backdrop",
+].join(",");
+
+// The nearest duck at a screen position, or null.
+function duckAt(x, y, target) {
+  if (target instanceof Element && target.closest(DUCK_BLOCKERS)) return null;
+  let best = null;
+  for (const duck of ducks) {
+    const c = screenCircle(duck);
+    if (Math.hypot(x - c.x, y - c.y) > c.r + CONFIG.pokeHalo) continue;
+    if (!best || duck.position.z > best.position.z) best = duck;
+  }
+  return best;
+}
+
+const ripples = [];
+const rippleGeo = new THREE.RingGeometry(0.965, 1, 64);
+
+function addRipple(duck, delay) {
+  const ring = new THREE.Mesh(
+    rippleGeo,
+    new THREE.MeshBasicMaterial({ color: 0xffe58a, transparent: true, opacity: 0, depthWrite: false, fog: false })
+  );
+  ring.position.copy(duck.position);
+  ring.layers.set(BACK_LAYER); // like the ducks, never over the content
+  ring.userData = { age: -delay, radius: duck.userData.radius };
+  ripples.push(ring);
+  scene.add(ring);
+}
+
+function updateRipples(dt) {
+  const life = 0.9; // seconds
+  const growth = reducedMotion ? 0.5 : 2.4; // in duck radii
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const ring = ripples[i];
+    const d = ring.userData;
+    d.age += dt;
+    const k = d.age / life;
+    if (k >= 1) {
+      scene.remove(ring);
+      ring.material.dispose();
+      ripples.splice(i, 1);
+      continue;
+    }
+    if (k < 0) continue; // second ring waits its turn
+    const eased = 1 - (1 - k) * (1 - k);
+    ring.scale.setScalar(d.radius * (0.9 + growth * eased));
+    ring.material.opacity = 0.65 * (1 - k);
+    ring.quaternion.copy(camera.quaternion); // always face the viewer
+  }
+}
+
+function pokeDuck(duck) {
+  const d = duck.userData;
+  d.poked = 0;
+  tmp.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
+  d.angVel.addScaledVector(tmp, CONFIG.pokeSpin);
+  addRipple(duck, 0);
+  if (!reducedMotion) addRipple(duck, 0.16);
+}
+
+// Jelly wobble: flat at first, then a few shrinking bounces back to shape.
+function updateSquash(duck, dt) {
+  const d = duck.userData;
+  if (d.poked === Infinity) return;
+  d.poked += dt;
+  if (d.poked > 1.4) {
+    d.poked = Infinity;
+    duck.scale.setScalar(d.scale);
+    return;
+  }
+  const s = CONFIG.pokeSquash * Math.exp(-4 * d.poked) * Math.cos(16 * d.poked);
+  duck.scale.set(d.scale * (1 + s * 0.5), d.scale * (1 - s), d.scale * (1 + s * 0.5));
+}
+
+addEventListener("click", (e) => {
+  if (!e.detail) return; // keyboard-triggered clicks have no position
+  const duck = duckAt(e.clientX, e.clientY, e.target);
+  if (duck) pokeDuck(duck);
+});
+
 /* ---------- physics ---------- */
 
 const tmp = new THREE.Vector3();
@@ -612,7 +717,9 @@ function applyForces(duck, t, dt) {
   );
   d.angVel.addScaledVector(tmp, CONFIG.spin * dt);
   d.angVel.multiplyScalar(Math.max(0, 1 - CONFIG.spinDamping * dt));
-  if (d.angVel.length() > CONFIG.maxSpin) d.angVel.setLength(CONFIG.maxSpin);
+  // a freshly clicked duck may spin faster, easing back to the normal limit
+  const maxSpin = CONFIG.maxSpin + CONFIG.pokeSpin * Math.exp(-2.5 * d.poked);
+  if (d.angVel.length() > maxSpin) d.angVel.setLength(maxSpin);
 
   // cursor push: distance from the mouse ray, at any depth
   if (mouseActive) {
@@ -626,10 +733,10 @@ function applyForces(duck, t, dt) {
       // dead-center hit has no sideways direction — push it deeper instead
       if (dist < 0.05) tmp.set(rand(-0.3, 0.3), rand(-0.3, 0.3), -1);
       const falloff = 1 - dist / CONFIG.mouseRadius;
-      d.vel.addScaledVector(tmp.normalize(), CONFIG.mouseForce * falloff * falloff * dt);
+      d.vel.addScaledVector(tmp.normalize(), CONFIG.mouseForce * mouseStir * falloff * falloff * dt);
       // the shove also sends the duck tumbling
       tmp2.crossVectors(tmp, raycaster.ray.direction);
-      d.angVel.addScaledVector(tmp2, CONFIG.mouseForce * falloff * dt * 0.35);
+      d.angVel.addScaledVector(tmp2, CONFIG.mouseForce * mouseStir * falloff * dt * 0.35);
     }
   }
 
@@ -754,6 +861,18 @@ function tick() {
       duck.quaternion.premultiply(_spinQ);
     }
     updateDepth(duck, dt);
+    updateSquash(duck, dt);
+  }
+  updateRipples(dt);
+
+  mouseStir *= Math.exp(-3 * dt); // the water calms once the cursor slows
+
+  // pointer cursor over a duck hints that it can be clicked
+  if (frameCount % 6 === 0) {
+    const over =
+      mouseActive && hoverTarget &&
+      duckAt((mouseNDC.x * 0.5 + 0.5) * innerWidth, (-mouseNDC.y * 0.5 + 0.5) * innerHeight, hoverTarget);
+    document.body.style.cursor = over ? "pointer" : "";
   }
 
   scrollImpulse *= 0.6; // impulse fades quickly after the scroll stops
@@ -774,4 +893,4 @@ function tick() {
 tick(); // draws the first frame immediately
 
 // debug handle + secret-mode API (harmless in production)
-window.__bg3d = { scene, camera, backRenderer, frontRenderer, ducks, dust, CONFIG, setDuckCount };
+window.__bg3d = { scene, camera, backRenderer, frontRenderer, ducks, dust, CONFIG, setDuckCount, pokeDuck };

@@ -238,6 +238,37 @@
       }
     }
 
+    /* The popup grows out of its card and shrinks back into it. Returns the
+       running animation, or null when it can't (card filtered out, reduced
+       motion) — then the plain CSS fade is all there is. */
+    let growth = null;
+    function animateFromCard(project, opening) {
+      if (growth) growth.cancel();
+      growth = null;
+      const card = document.getElementById(project.id);
+      const r = card && card.getBoundingClientRect();
+      if (!r || !r.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+      if (r.bottom < 0 || r.top > innerHeight) return null;
+
+      // offset* ignores transforms, so this is the popup's resting place
+      const w = modal.offsetWidth;
+      const h = modal.offsetHeight;
+      const dx = r.left + r.width / 2 - (modal.offsetLeft + w / 2);
+      const dy = r.top + r.height / 2 - (modal.offsetTop + h / 2);
+      const atCard = {
+        transform: `translate(${dx}px, ${dy}px) scale(${r.width / w}, ${r.height / h})`,
+        opacity: 0,
+      };
+      const atRest = { transform: "none", opacity: 1 };
+      growth = modal.animate(
+        opening ? [atCard, { opacity: 1, offset: 0.35 }, atRest] : [atRest, atCard],
+        opening
+          ? { duration: 380, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" }
+          : { duration: 240, easing: "ease-in" }
+      );
+      return growth;
+    }
+
     function open(project, trigger) {
       if (!current) lastFocused = trigger || document.activeElement;
       current = project;
@@ -279,21 +310,38 @@
           links.appendChild(a);
         });
       }
-      links.appendChild(copyLinkButton(project));
+      links.appendChild(
+        copyButton({ className: "card-link copy-link", label: "Copy link", text: projectUrl(project) })
+      );
 
       scroll.scrollTop = 0;
       document.body.classList.add("modal-open");
       backdrop.classList.add("is-open");
       document.addEventListener("keydown", onKey);
-      closeBtn.focus();
+      animateFromCard(project, true);
+      closeBtn.focus({ preventScroll: true });
     }
 
     function close() {
       if (!current) return;
+      const project = current;
       current = null;
       backdrop.classList.remove("is-open");
       document.body.classList.remove("modal-open");
-      media.textContent = ""; // tear down iframes/videos so audio stops
+      // silence players right away, but keep their frames until the popup has
+      // shrunk — otherwise its height would jump mid-animation
+      media.querySelectorAll("iframe, video").forEach((player) => {
+        if (player.pause) player.pause();
+        else player.remove();
+      });
+      const shrink = animateFromCard(project, false);
+      if (shrink) {
+        shrink.onfinish = () => {
+          if (!current) media.textContent = "";
+        };
+      } else {
+        media.textContent = "";
+      }
       document.removeEventListener("keydown", onKey);
       const returnTo = lastFocused;
       lastFocused = null;
@@ -356,21 +404,26 @@
     }
   }
 
-  function copyLinkButton(project) {
-    const btn = el("button", "card-link copy-link", "Copy link");
+  // A button that copies `text` and says so on its own label for two seconds.
+  function copyButton({ className, label, text }) {
+    const btn = el("button", className, label);
     btn.type = "button";
     btn.setAttribute("aria-live", "polite");
     let timer = null;
     btn.addEventListener("click", async () => {
-      let label = "Link copied";
+      let copied = true;
       try {
-        await navigator.clipboard.writeText(projectUrl(project));
+        await navigator.clipboard.writeText(text);
       } catch {
-        label = "Couldn't copy — use the address bar";
+        copied = false; // permission denied, or not a secure page
       }
-      btn.textContent = label;
+      btn.textContent = copied ? "Copied ✓" : "Couldn't copy";
+      btn.classList.toggle("is-copied", copied);
       clearTimeout(timer);
-      timer = setTimeout(() => (btn.textContent = "Copy link"), 2000);
+      timer = setTimeout(() => {
+        btn.textContent = label;
+        btn.classList.remove("is-copied");
+      }, 2000);
     });
     return btn;
   }
@@ -412,6 +465,92 @@
   }
 
   /* ---------- projects ---------- */
+
+  // Subtle tilt, dipping under the cursor (styled in style.css, "CARD TILT").
+  // Each value follows its target on a critically damped spring: speed never
+  // jumps, so entering, moving, leaving and re-entering all blend together.
+  function setupCardTilt(card) {
+    const MAX_TILT = 4; // degrees at the card's edge
+    const LIFT = -4; // px
+    const SPEED = 9; // spring stiffness — lower is softer and slower
+
+    const calm = matchMedia("(prefers-reduced-motion: reduce)");
+    const springs = {
+      "--tilt-x": { unit: "deg", value: 0, velocity: 0, target: 0 },
+      "--tilt-y": { unit: "deg", value: 0, velocity: 0, target: 0 },
+      "--lift": { unit: "px", value: 0, velocity: 0, target: 0 },
+    };
+    const all = Object.entries(springs);
+    let pointer = null; // last mouse position while over the card
+    let running = false;
+    let last = 0;
+
+    function aim() {
+      // Measure where the card rests, not where it's tilted to — otherwise its
+      // edge could move out from under the cursor and make it flicker.
+      const grid = card.parentElement.getBoundingClientRect();
+      const left = grid.left + card.offsetLeft - card.parentElement.offsetLeft;
+      const top = grid.top + card.offsetTop - card.parentElement.offsetTop;
+      const x = pointer ? (pointer.x - left) / card.offsetWidth - 0.5 : 1; // -0.5 … 0.5
+      const y = pointer ? (pointer.y - top) / card.offsetHeight - 0.5 : 1;
+      const over =
+        Math.abs(x) <= 0.5 && Math.abs(y) <= 0.5 && !document.body.classList.contains("modal-open");
+      if (!over) pointer = null;
+      springs["--tilt-x"].target = over ? -y * 2 * MAX_TILT : 0;
+      springs["--tilt-y"].target = over ? x * 2 * MAX_TILT : 0;
+      springs["--lift"].target = over ? LIFT : 0;
+    }
+
+    function step(now) {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      aim();
+      let moving = false;
+      all.forEach(([name, s]) => {
+        // exact solution of a critically damped spring, stable at any frame rate
+        const offset = s.value - s.target;
+        const pull = (s.velocity + SPEED * offset) * dt;
+        const decay = Math.exp(-SPEED * dt);
+        s.value = s.target + (offset + pull) * decay;
+        s.velocity = (s.velocity - SPEED * pull) * decay;
+        if (Math.abs(s.value - s.target) > 0.005 || Math.abs(s.velocity) > 0.02) moving = true;
+        card.style.setProperty(name, s.value.toFixed(3) + s.unit);
+      });
+      if (pointer || moving) {
+        requestAnimationFrame(step);
+      } else {
+        running = false;
+        card.classList.remove("is-tilting");
+        all.forEach(([name, s]) => {
+          s.value = s.velocity = 0;
+          card.style.removeProperty(name);
+        });
+      }
+    }
+
+    card.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse" || calm.matches) return;
+      if (!running && getComputedStyle(card).opacity !== "1") return; // still fading in
+      pointer = { x: e.clientX, y: e.clientY };
+      if (running) return;
+      running = true;
+      card.classList.add("is-tilting");
+      last = performance.now();
+      requestAnimationFrame(step);
+    });
+    // the strip a lifted card has just vacated is still "over" it, so follow
+    // the mouse past the card's edge; aim() decides when it has really left
+    function follow(e) {
+      if (pointer) pointer = { x: e.clientX, y: e.clientY };
+      else document.removeEventListener("pointermove", follow);
+    }
+    card.addEventListener("pointerleave", (e) => {
+      if (!running) return;
+      if (pointer) pointer = { x: e.clientX, y: e.clientY };
+      document.addEventListener("pointermove", follow);
+    });
+    document.documentElement.addEventListener("pointerleave", () => (pointer = null));
+  }
 
   function renderProjectCard(project, index) {
     const card = el("article", "project-card");
@@ -477,6 +616,7 @@
       }
     });
 
+    setupCardTilt(card);
     return card;
   }
 
@@ -611,6 +751,9 @@
     email.href = `mailto:${SITE.contact.email}`;
     $("#contact-phone").textContent = SITE.contact.phone;
     $("#contact-address").textContent = SITE.contact.address;
+    $("#contact-actions").appendChild(
+      copyButton({ className: "btn btn-ghost", label: "Copy email", text: SITE.contact.email })
+    );
   }
 
   /* ---------- niceties: reveal on scroll + active nav ---------- */
@@ -688,11 +831,19 @@
 
   /* ---------- super secret mode ----------
      A tiny button in the bottom corner. Click it three times to open a dev
-     panel: live FPS readout + a duck-count slider. Nothing persists — the
+     panel. It never says so, it shows it: three empty dots fill up press by
+     press, the button and the ducks react harder each time, and the dots drain
+     again if you stop. The panel: live FPS readout + a duck-count slider. Nothing persists — the
      duck count returns to the default on any reload. */
 
   function setupSecretMode() {
-    const btn = el("button", "secret-btn", "super secret button");
+    const PRESSES = 3;
+    const btn = el("button", "secret-btn");
+    const label = el("span", null, "super secret button");
+    const dots = el("span", "secret-dots");
+    dots.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < PRESSES; i++) dots.appendChild(el("i", "secret-dot"));
+    btn.append(label, dots);
     btn.setAttribute("aria-haspopup", "true");
     document.body.appendChild(btn);
 
@@ -772,19 +923,48 @@
 
     // three clicks unlock; after that the button just toggles the panel
     let clicks = 0;
-    let resetTimer = null;
+    let drainTimer = null;
     let unlocked = false;
+
+    function showProgress() {
+      [...dots.children].forEach((dot, i) => dot.classList.toggle("is-lit", i < clicks));
+    }
+
+    // too slow? the dots go out again one at a time
+    function drain() {
+      clicks--;
+      showProgress();
+      if (clicks > 0) drainTimer = setTimeout(drain, 350);
+    }
+
+    // 0 … 1: how hard the button shakes and how many ducks jump
+    function react(strength) {
+      btn.style.setProperty("--shake", `${1 + strength * 4}px`);
+      btn.classList.remove("is-hit");
+      void btn.offsetWidth; // restart the animation on every press
+      btn.classList.add("is-hit");
+
+      const api = window.__bg3d; // absent if WebGL is off
+      if (!api || !api.pokeDuck) return;
+      const flock = [...api.ducks].sort(() => Math.random() - 0.5);
+      flock.slice(0, Math.ceil(24 * strength ** 2)).forEach((duck) => api.pokeDuck(duck));
+    }
+
     btn.addEventListener("click", () => {
       if (unlocked) {
         setOpen(!panel.classList.contains("is-open"));
         return;
       }
       clicks++;
-      clearTimeout(resetTimer);
-      resetTimer = setTimeout(() => (clicks = 0), 1500); // too slow? start over
-      if (clicks >= 3) {
+      clearTimeout(drainTimer);
+      showProgress();
+      react(clicks / PRESSES);
+      if (clicks < PRESSES) {
+        drainTimer = setTimeout(drain, 2000);
+      } else {
         unlocked = true;
-        btn.textContent = "✱ secret mode";
+        btn.classList.add("is-unlocked");
+        label.textContent = "✱ secret mode";
         setOpen(true);
       }
     });
@@ -804,6 +984,8 @@
   setupReveal();
   setupNavToggle();
   setupActiveNav();
+  // iOS Safari only applies :active styles when a touch listener exists
+  document.addEventListener("touchstart", () => {}, { passive: true });
   addEventListener("popstate", syncProjectToHash);
   syncProjectToHash(); // opened from a shared project link?
 })();

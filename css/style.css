@@ -372,7 +372,7 @@ code {
   text-transform: uppercase;
   border: 2px solid var(--yellow);
   color: var(--yellow);
-  transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.15s;
+  transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.15s, scale 0.15s, filter 0.15s;
 }
 .btn:hover {
   text-decoration: none;
@@ -476,7 +476,7 @@ section.block {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  transition: background 0.2s, border-color 0.2s, color 0.2s;
+  transition: background 0.2s, border-color 0.2s, color 0.2s, scale 0.15s, filter 0.15s;
 }
 .pill-count {
   margin-left: 8px;
@@ -875,6 +875,31 @@ section.block {
   border-color: var(--red);
   color: #fff;
 }
+.contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  position: relative;
+  z-index: 1;
+}
+.contact-card .btn-ghost {
+  background: transparent;
+  border-color: #0c0d11;
+  color: #0c0d11;
+  cursor: pointer;
+  min-width: 170px; /* "Copied" must not shrink the button */
+}
+.contact-card .btn-ghost:hover {
+  background: rgba(12, 13, 17, 0.12);
+}
+.contact-card .btn-ghost.is-copied {
+  background: #0c0d11;
+  color: var(--yellow);
+}
+.contact-card .btn:focus-visible {
+  outline: 3px solid #0c0d11;
+  outline-offset: 3px;
+}
 .contact-info > * {
   padding-left: 26px;
   position: relative;
@@ -999,7 +1024,7 @@ body.modal-open {
   border: 1px solid var(--line);
   border-radius: 4px;
   cursor: pointer;
-  transition: background 0.2s, color 0.2s, border-color 0.2s;
+  transition: background 0.2s, color 0.2s, border-color 0.2s, scale 0.15s, filter 0.15s;
 }
 .modal-close:hover {
   background: var(--red);
@@ -1156,7 +1181,7 @@ body.modal-open {
   border: 1px solid var(--line);
   border-radius: 4px;
   cursor: pointer;
-  transition: background 0.2s, color 0.2s, border-color 0.2s;
+  transition: background 0.2s, color 0.2s, border-color 0.2s, scale 0.15s, filter 0.15s;
 }
 .carousel-prev { left: 10px; }
 .carousel-next { right: 10px; }
@@ -1233,9 +1258,60 @@ body.modal-open {
   cursor: pointer;
   transition: opacity 0.2s, color 0.2s;
 }
-.secret-btn:hover {
+.secret-btn:hover,
+.secret-btn:focus-visible,
+.secret-btn:has(.is-lit) {
   opacity: 1;
   color: var(--yellow);
+}
+
+/* three dots that fill up with each press — the only hint there is */
+.secret-dots {
+  display: inline-flex;
+  gap: 5px;
+  margin-left: 9px;
+}
+.secret-dot {
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  transition: background 0.3s, border-color 0.3s, box-shadow 0.3s;
+}
+.secret-dot.is-lit {
+  background: var(--red);
+  border-color: var(--red);
+  box-shadow: 0 0 8px 1px var(--red);
+  transition-duration: 0.08s;
+}
+/* all three lit: flash yellow, then make room for the new label */
+.is-unlocked .secret-dot {
+  background: var(--yellow-bright);
+  border-color: var(--yellow-bright);
+  box-shadow: 0 0 10px 2px var(--yellow);
+}
+.is-unlocked .secret-dots {
+  animation: secret-dots-out 0.4s 0.5s ease forwards;
+}
+@keyframes secret-dots-out {
+  from { max-width: 40px; }
+  to { max-width: 0; margin-left: 0; opacity: 0; visibility: hidden; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .secret-btn.is-hit {
+    animation: secret-shake 0.35s ease-out;
+  }
+  .secret-dot.is-lit {
+    animation: secret-dot-pop 0.35s ease-out;
+  }
+}
+@keyframes secret-shake {
+  20% { transform: translateX(calc(var(--shake) * -1)) rotate(-1deg); }
+  45% { transform: translateX(var(--shake)) rotate(1deg); }
+  70% { transform: translateX(calc(var(--shake) * -0.5)); }
+}
+@keyframes secret-dot-pop {
+  35% { transform: scale(2); }
 }
 
 .secret-panel {
@@ -1324,6 +1400,60 @@ body.modal-open {
   }
   html {
     scroll-behavior: auto;
+  }
+}
+
+/* ============================================================
+   CARD TILT — the card dips gently under the cursor. setupCardTilt() in
+   main.js animates the variables with a spring, so `transform` must not have
+   a CSS transition here. Lives after .reveal, whose transform would win.
+   ============================================================ */
+.project-card.is-visible {
+  transition: opacity 0.55s ease, transform 0.5s ease, border-color 0.3s, box-shadow 0.4s, scale 0.15s;
+}
+.project-card.is-visible.is-tilting {
+  transform: perspective(900px) translateY(var(--lift, 0px))
+    rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: border-color 0.3s, box-shadow 0.4s, scale 0.15s;
+  will-change: transform;
+}
+
+/* ============================================================
+   PRESS STATES — every button dims and sinks a little while held.
+   Uses the separate `scale` property so it stacks with any transform.
+   ============================================================ */
+.btn,
+.pill,
+.nav-toggle,
+.modal-close,
+.carousel-arrow,
+.copy-link,
+.secret-btn,
+.project-card {
+  -webkit-tap-highlight-color: transparent; /* replaced by the state below */
+}
+.btn:active,
+.pill:active,
+.nav-toggle:active,
+.modal-close:active,
+.carousel-arrow:active,
+.copy-link:active,
+.secret-btn:active {
+  filter: brightness(0.82);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active,
+  .pill:active,
+  .nav-toggle:active,
+  .modal-close:active,
+  .carousel-arrow:active,
+  .copy-link:active,
+  .secret-btn:active {
+    scale: 0.94;
+  }
+  /* the whole card is a button too, but not while pressing a link inside it */
+  .project-card:active:not(:has(a:active)) {
+    scale: 0.985;
   }
 }
 

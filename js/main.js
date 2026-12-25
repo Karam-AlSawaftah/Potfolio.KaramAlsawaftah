@@ -573,6 +573,76 @@
     document.documentElement.addEventListener("pointerleave", () => (pointer = null));
   }
 
+  /* While the mouse rests on a card (or the keyboard focuses it), its picture
+     fades into `project.preview`: a silent looping clip or a second picture.
+     Nothing is downloaded until then, and it only fades in once it can show. */
+  function setupCardPreview(card, art, src) {
+    const HOVER_DELAY = 140; // ms — skips cards the mouse is only passing over
+    const FADE = 350; // ms — matches .card-preview in the CSS
+    const isVideo = /\.(mp4|webm)$/i.test(src);
+    const calm = matchMedia("(prefers-reduced-motion: reduce)");
+    let media = null;
+    let active = false;
+    let timer = 0;
+
+    function create() {
+      media = el(isVideo ? "video" : "img", "card-preview");
+      media.setAttribute("aria-hidden", "true");
+      if (isVideo) {
+        media.muted = true;
+        media.loop = true;
+        media.playsInline = true;
+      } else {
+        media.alt = "";
+      }
+      media.src = src;
+      art.appendChild(media);
+    }
+
+    async function show() {
+      if (!media) create();
+      try {
+        await (isVideo ? media.play() : media.decode());
+      } catch {
+        return; // left before it loaded, or it can't load: keep the picture
+      }
+      if (!active) return;
+      media.getBoundingClientRect(); // settle the hidden state, or the first fade is skipped
+      media.classList.add("is-showing");
+    }
+
+    function start() {
+      if (active || calm.matches) return;
+      active = true;
+      clearTimeout(timer);
+      timer = setTimeout(show, HOVER_DELAY);
+    }
+
+    function stop() {
+      if (!active) return;
+      active = false;
+      clearTimeout(timer);
+      if (!media) return;
+      media.classList.remove("is-showing");
+      if (isVideo) {
+        timer = setTimeout(() => {
+          media.pause();
+          media.currentTime = 0; // the next hover starts from the beginning
+        }, FADE);
+      }
+    }
+
+    card.addEventListener("pointerenter", (e) => {
+      if (e.pointerType === "mouse") start();
+    });
+    card.addEventListener("pointerleave", stop);
+    card.addEventListener("focus", () => {
+      if (card.matches(":focus-visible")) start();
+    });
+    card.addEventListener("blur", stop);
+    card.addEventListener("click", stop); // the popup takes over
+  }
+
   function renderProjectCard(project, index) {
     const card = el("article", "project-card");
     card.id = project.id;
@@ -584,11 +654,16 @@
       img.src = project.image;
       img.alt = project.title;
       img.loading = "lazy";
+      if (project.imageFocus) img.style.objectPosition = `50% ${project.imageFocus}`;
       art.appendChild(img);
       art.appendChild(el("span", "card-art-badge", project.badge || "XR"));
       card.appendChild(art);
     } else {
       card.appendChild(placeholderArt(project, index));
+    }
+
+    if (project.preview) {
+      setupCardPreview(card, card.querySelector(".card-art"), project.preview);
     }
 
     const body = el("div", "card-body");

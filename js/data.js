@@ -65,6 +65,11 @@ const CATEGORIES = [
      role       what YOU did on it
      timeframe  optional string
      image      optional path to a thumbnail; omit for a styled placeholder
+     imageFocus optional: which height of a tall picture the card shows,
+                from "0%" (top) to "100%" (bottom); the middle if omitted
+     preview    optional: what the card shows while the mouse is over it —
+                a short silent clip (.mp4, 5–8 s, about 720px wide, under
+                1 MB) or a second picture, which drifts slowly
      summary    one-paragraph description
      highlights bullet points of your contributions
      tech       list of tools/tech shown as chips
@@ -96,6 +101,7 @@ const PROJECTS = [
     role: "Technical Artist — Go360",
     timeframe: "2025 — 2026",
     image: "public/Images/Wevr_TheBlu-Dolphin.webp",
+    preview: "public/Images/Wevr_TheBlu-lab.webp",
     summary:
       "A large-scale free-roam VR experience that immerses visitors in Taiwan's underwater world. Guests physically walk through the venue in headsets, exploring coral reefs, shipwrecks and the deep ocean — guided by an AI robot, BT-11, on a mission to protect endangered white dolphins. Co-produced by VIVERSE, Wevr and Taiwan's Ministry of Culture, showing at VIVELAND VR Theme Park in Kaohsiung.",
     highlights: [
@@ -123,6 +129,7 @@ const PROJECTS = [
     title: "Beyond the Bones",
     role: "Gameplay Programming · Audio Design · QA",
     image: "public/Images/BEYOND_THE_BONES_4.webp",
+    preview: "public/Images/BeyondTheBones_1.webp",
     timeframe: "Meta Quest 3 / 3S",
     summary:
       "An educational VR experience developed with the Senckenberg Naturmuseum Frankfurt that teaches visitors how paleontologists analyze fossils. Players step into the role of a researcher investigating the Psittacosaurus mongoliensis specimen, using research tools to reconstruct and understand the prehistoric creature.",
@@ -179,6 +186,8 @@ const PROJECTS = [
     category: "university",
     title: "ARVI — Autonomous Robotic Virtual Intelligence",
     image: "public/Images/ARVI.webp",
+    imageFocus: "42.5%", // the face, just below the poster title
+    preview: "public/Videos/previews/ARVI.mp4",
     badge: "MR",
     role: "MR Developer",
     summary:

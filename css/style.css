@@ -601,6 +601,30 @@ section.block {
   object-fit: cover;
   display: block;
 }
+/* hover preview: fades in over the picture — see setupCardPreview() in main.js */
+.card-art {
+  overflow: hidden;
+}
+.card-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+.card-preview.is-showing {
+  opacity: 1;
+}
+img.card-preview {
+  scale: 1.02;
+  transition: opacity 0.35s ease, scale 6s ease-out;
+}
+img.card-preview.is-showing {
+  scale: 1.14;
+}
 .card-art-badge {
   position: absolute;
   left: 14px;

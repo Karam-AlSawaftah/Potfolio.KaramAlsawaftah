@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-const DUCK_MODEL = "public/models/bobby.gltf";
+const DUCK_MODEL = "public/models/bobby.glb";
 
 const CONFIG = {
   duckCount: 20,
@@ -127,6 +127,7 @@ function makeLayer(id, zIndex) {
 const BACK_LAYER = 0;
 const FRONT_LAYER = 1;
 const DUST_LAYER = 2;
+const SHARP_LAYER = 3; // back canvas too, but near enough to need no distance blur
 const backRenderer = makeLayer("bg3d-back", "-1");
 const frontRenderer = makeLayer("bg3d-front", "40");
 
@@ -438,7 +439,7 @@ const dust = (() => {
   });
   const points = new THREE.Points(geo, mat);
   points.layers.set(BACK_LAYER); // behind the page, never on the front canvas
-  points.renderOrder = -1;
+  points.renderOrder = 1; // after the ducks, so motes can float in front of them
   return points;
 })();
 dust.layers.set(DUST_LAYER); // drawn after the ducks, so it isn't blurred with them
@@ -494,7 +495,7 @@ function updateDust(t, dt) {
     }
 
     // scroll drag — same impulse the ducks receive
-    vy += scrollImpulse * DUST.scrollFactor;
+    vy += scrollPush * DUST.scrollFactor;
 
     // drag + speed cap
     vx *= damp;
@@ -554,6 +555,7 @@ addEventListener("pointercancel", () => (mouseActive = false));
 // scrolling drags the flock: content moves up -> ducks get pushed up too
 let lastScrollY = scrollY;
 let scrollImpulse = 0;
+let scrollPush = 0; // the part of it that acts in this frame
 addEventListener("scroll", () => {
   scrollImpulse += (scrollY - lastScrollY) * CONFIG.scrollForce;
   lastScrollY = scrollY;
@@ -564,6 +566,7 @@ addEventListener("resize", () => {
   camera.updateProjectionMatrix();
   backRenderer.setSize(innerWidth, innerHeight);
   frontRenderer.setSize(innerWidth, innerHeight);
+  frontEmpty = false; // resizing wiped it
   lens.resize();
 });
 
@@ -662,10 +665,22 @@ function updateDepth(duck, dt) {
   d.front = Math.max(0, Math.min(1, d.front + (covers || !inFocus ? -step : step)));
 }
 
-/* Lens blur for the back canvas. The ducks are drawn into a texture with their
-   depth, then copied to the canvas while each pixel is averaged over a circle
-   that grows with distance. Dust is drawn afterwards so it stays crisp; the copy
-   passes the depth along so ducks still hide the dust behind them. */
+/* Lens blur for the back canvas. The distant ducks are drawn into a texture with
+   their depth, then copied to the canvas while each pixel is averaged over a
+   circle that grows with distance. That is by far the most expensive thing on the
+   page, so only a small square around each of them is copied, not the whole
+   screen. Near ducks and dust are drawn straight to the canvas afterwards; the
+   copy passes the depth along, so everything still hides what is behind it. */
+function setSharp(duck, sharp) {
+  const d = duck.userData;
+  if (d.sharp === sharp) return;
+  d.sharp = sharp;
+  duck.traverse((o) => {
+    o.layers.disable(sharp ? BACK_LAYER : SHARP_LAYER);
+    o.layers.enable(sharp ? SHARP_LAYER : BACK_LAYER);
+  });
+}
+
 const lens = (() => {
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   target.depthTexture = new THREE.DepthTexture(1, 1);
@@ -680,8 +695,12 @@ const lens = (() => {
       blur: { value: CONFIG.blur },
     },
     vertexShader: `
+      attribute vec4 square; // centre and half size, in texture coordinates
       varying vec2 vUv;
-      void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      void main() {
+        vUv = square.xy + position.xy * square.zw;
+        gl_Position = vec4(vUv * 2.0 - 1.0, 0.0, 1.0);
+      }`,
     fragmentShader: `
       #include <packing>
       varying vec2 vUv;
@@ -727,8 +746,32 @@ const lens = (() => {
     blending: THREE.NoBlending,
     depthFunc: THREE.AlwaysDepth,
   });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
-  quad.frustumCulled = false;
+  const MAX_DUCKS = 300;
+  const plane = new THREE.PlaneGeometry(2, 2);
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.index = plane.index;
+  geometry.setAttribute("position", plane.attributes.position);
+  const squares = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DUCKS * 4), 4);
+  squares.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute("square", squares);
+  const copy = new THREE.Mesh(geometry, material);
+  copy.frustumCulled = false;
+
+  // Sort the ducks into blurred and sharp ones, and frame the blurred ones.
+  function frame() {
+    let n = 0;
+    for (const duck of ducks) {
+      const sharp = duck.position.z > CONFIG.focus[0];
+      setSharp(duck, sharp);
+      if (sharp) continue;
+      const { x, y, r } = screenCircle(duck);
+      const squash = Math.max(duck.scale.x, duck.scale.y) / duck.userData.scale;
+      const half = r * 1.1 * Math.max(1, squash) + CONFIG.blur + 2;
+      squares.setXYZW(n++, x / innerWidth, 1 - y / innerHeight, half / innerWidth, half / innerHeight);
+    }
+    geometry.instanceCount = n;
+    squares.needsUpdate = true;
+  }
   const size = new THREE.Vector2();
   return {
     enabled: !isMobile && CONFIG.blur > 0, // phones skip the extra pass
@@ -738,11 +781,13 @@ const lens = (() => {
       material.uniforms.px.value.set(1 / innerWidth, 1 / innerHeight);
     },
     render() {
+      frame();
       backRenderer.setRenderTarget(target);
       backRenderer.render(scene, camera);
       backRenderer.setRenderTarget(null);
-      backRenderer.render(quad, camera);
-      camera.layers.set(DUST_LAYER);
+      backRenderer.render(copy, camera);
+      camera.layers.set(SHARP_LAYER);
+      camera.layers.enable(DUST_LAYER);
       backRenderer.autoClear = false;
       backRenderer.render(scene, camera);
       backRenderer.autoClear = true;
@@ -790,23 +835,36 @@ function probing(frameTime) {
   return false;
 }
 
+let frontEmpty = false;
 function renderLayers() {
   useEnvironment(BACK_LAYER);
   camera.layers.set(BACK_LAYER);
   if (lens.enabled) {
     lens.render();
   } else {
+    camera.layers.enable(SHARP_LAYER);
     camera.layers.enable(DUST_LAYER);
     backRenderer.render(scene, camera);
   }
 
   // same ducks again, at their front opacity
+  let anyFront = false;
   for (const duck of ducks) {
     const d = duck.userData;
     if (!d.canFront) continue;
+    const front = d.front > 0;
+    anyFront ||= front;
     d.materials.forEach((m) => (m.opacity = d.front));
-    duck.traverse((o) => (d.front > 0 ? o.layers.enable(FRONT_LAYER) : o.layers.disable(FRONT_LAYER)));
+    if (d.onFront === front) continue;
+    d.onFront = front;
+    duck.traverse((o) => (front ? o.layers.enable(FRONT_LAYER) : o.layers.disable(FRONT_LAYER)));
   }
+  // an empty front canvas is drawn once, then left alone
+  if (!anyFront && frontEmpty) {
+    for (const duck of ducks) duck.userData.materials.forEach((m) => (m.opacity = 1));
+    return;
+  }
+  frontEmpty = !anyFront;
   camera.layers.set(FRONT_LAYER);
   useEnvironment(FRONT_LAYER);
   frontRenderer.render(scene, camera);
@@ -854,7 +912,7 @@ function addRipple(duck, delay) {
     new THREE.MeshBasicMaterial({ color: 0xffe58a, transparent: true, opacity: 0, depthWrite: false, fog: false })
   );
   ring.position.copy(duck.position);
-  ring.layers.set(BACK_LAYER); // like the ducks, never over the content
+  ring.layers.set(SHARP_LAYER); // like the ducks, never over the content
   ring.userData = { age: -delay, radius: duck.userData.radius };
   ripples.push(ring);
   scene.add(ring);
@@ -988,7 +1046,7 @@ function applyForces(duck, t, dt) {
   }
 
   // scroll drag
-  d.vel.y += scrollImpulse;
+  d.vel.y += scrollPush;
 
   // steer away from text / content areas
   avoidText(duck, dt);
@@ -1078,23 +1136,42 @@ const clock = new THREE.Clock();
 
 let frameCount = 0;
 
-function tick() {
+/* There is no frame rate limit: the ducks run as fast as the screen refreshes,
+   and everything below is scaled by dt so they move the same at 30, 60 or 120
+   fps. Only behind an open popup, where they are just a blur, about 30 is plenty. */
+let lastFrame = -Infinity;
+let nextMeasure = 0;
+function tick(now = performance.now()) {
+  const popup = document.body.classList.contains("modal-open");
+  if (popup && now - lastFrame < 28) {
+    requestAnimationFrame(tick);
+    return;
+  }
+  lastFrame = now;
   const frameTime = clock.getDelta();
   if (probing(frameTime)) {
     requestAnimationFrame(tick);
     return;
   }
-  if (frameCount > 60) watchPace(frameTime); // the first second is all loading
+  // the first second is all loading, and a popup halves the rate on purpose
+  if (clock.elapsedTime > 1 && !popup) watchPace(frameTime);
   const dt = Math.min(frameTime, 0.05); // clamp: no physics explosions after tab-switch
   const t = clock.getElapsedTime();
 
   // re-measure about twice a second to catch layout changes (filters, fonts)
-  if (frameCount++ % 30 === 0) {
+  frameCount++;
+  if (t >= nextMeasure) {
+    nextMeasure = t + 0.5;
     avoid.measure();
     cover.measure();
   }
   avoid.shift();
   cover.shift();
+
+  // the scroll impulse is spent over a few 60ths of a second, however many frames that is
+  const scrollKeep = Math.pow(0.6, dt * 60);
+  scrollPush = (scrollImpulse * (1 - scrollKeep)) / 0.4;
+  scrollImpulse *= scrollKeep;
 
   for (const duck of ducks) {
     applyForces(duck, t, dt);
@@ -1128,16 +1205,15 @@ function tick() {
     document.body.style.cursor = over ? "pointer" : "";
   }
 
-  scrollImpulse *= 0.6; // impulse fades quickly after the scroll stops
-
   // dust shares the ducks' 3D space and forces (wander / cursor / scroll)
   updateDust(t, dt);
 
   // soft camera parallax toward the mouse
   // (centred until there is one: mouseNDC starts far offscreen)
   const sway = mouseActive ? CONFIG.parallax : 0;
-  camera.position.x += (mouseNDC.x * sway - camera.position.x) * 0.03;
-  camera.position.y += (mouseNDC.y * sway - camera.position.y) * 0.03;
+  const ease = 1 - Math.pow(0.97, dt * 60);
+  camera.position.x += (mouseNDC.x * sway - camera.position.x) * ease;
+  camera.position.y += (mouseNDC.y * sway - camera.position.y) * ease;
   camera.lookAt(0, 0, 0);
 
   renderLayers();

@@ -55,8 +55,9 @@ The site and this repository are public.
 
 ## Run locally
 
-Any static server works, e.g.:
+```
+python3 serve.py
+```
 
-```
-python3 -m http.server 5500
-```
+Then open http://localhost:5500. The plain `python3 -m http.server` can drop files, because
+the page asks for many at once.

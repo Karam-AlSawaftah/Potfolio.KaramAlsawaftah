@@ -269,7 +269,7 @@ const PROJECTS = [
     badge: "XR · Tool Development",
     title: "XR Gizmos",
     role: "Developer — Personal Project",
-    image: "public/Images/XRGizmos2.png",
+    image: "public/Images/XRGizmos2.webp",
     summary:
       "Unity's Gizmos are Great... until you want to use them in XR. This project is a set of reusable XR components that bring Gizmo-like functionality to VR and AR development, allowing for rapid prototyping and debugging in immersive environments.",
     highlights: [

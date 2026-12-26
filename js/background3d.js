@@ -42,6 +42,8 @@ const CONFIG = {
   rightingDamping: 1.1, // higher = fewer wobbles before they settle
   sway: 0.22, // radians a settled duck still rocks
   parallax: 0.4, // camera sway following the mouse
+  headsets: 2, // how many ducks wear a VR headset
+  grid: true, // the wireframe surface behind the ducks
 };
 
 function webglAvailable() {
@@ -77,6 +79,7 @@ const isMobile =
   window.matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 560;
 if (isMobile) {
   CONFIG.duckCount = 10;
+  CONFIG.headsets = 1;
   CONFIG.duckSize = [0.56, 1.3];
   CONFIG.parallax = 0;
   CONFIG.textMargin = 28; // content spans nearly the full width on phones
@@ -295,6 +298,48 @@ function makePrimitiveDuck() {
   return duck;
 }
 
+/* A VR headset from a few simple shapes, sized for the head of the duck model
+   (which looks along -x and has its eyes at about y = 0.33). It is a child of the
+   duck, so it tumbles, squashes, blurs and fades along with it. */
+const makeHeadset = (() => {
+  const HEAD = { x: -0.105, y: 0.3 }; // middle of the head, about 0.24 in radius
+  const shell = new THREE.MeshPhysicalMaterial({ color: 0xf4f1ea, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.2 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x070b1c, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const fabric = new THREE.MeshStandardMaterial({ color: 0x1b1c22, roughness: 0.85, side: THREE.DoubleSide });
+
+  // a rounded slab facing -x, its back at x = 0
+  function slab(width, height, depth, corner, bevel) {
+    const w = width / 2 - bevel;
+    const h = height / 2 - bevel;
+    const shape = new THREE.Shape();
+    shape.moveTo(-w + corner, -h);
+    shape.lineTo(w - corner, -h).quadraticCurveTo(w, -h, w, -h + corner);
+    shape.lineTo(w, h - corner).quadraticCurveTo(w, h, w - corner, h);
+    shape.lineTo(-w + corner, h).quadraticCurveTo(-w, h, -w, h - corner);
+    shape.lineTo(-w, -h + corner).quadraticCurveTo(-w, -h, -w + corner, -h);
+    return new THREE.ExtrudeGeometry(shape, {
+      depth: depth - bevel * 2, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 8,
+    }).translate(0, 0, bevel).rotateY(-Math.PI / 2);
+  }
+  const parts = [
+    [slab(0.43, 0.2, 0.16, 0.05, 0.012), fabric, -0.17, 0.375], // foam against the face
+    [slab(0.47, 0.23, 0.15, 0.06, 0.03), shell, -0.315, 0.375],
+    [slab(0.39, 0.15, 0.03, 0.045, 0.01), glass, -0.447, 0.375],
+    // straps: around the head, and over the top
+    [new THREE.CylinderGeometry(0.25, 0.256, 0.06, 40, 1, true).scale(1, 1, 1.03), fabric, HEAD.x, 0.385],
+    [new THREE.CylinderGeometry(0.252, 0.252, 0.06, 32, 1, true, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), fabric, HEAD.x, HEAD.y],
+  ];
+  return () => {
+    const headset = new THREE.Group();
+    for (const [geometry, material, x, y] of parts) {
+      const part = new THREE.Mesh(geometry, material);
+      part.position.set(x, y, 0);
+      headset.add(part);
+    }
+    return headset;
+  };
+})();
+
 /* ---------- spawn the flock (no initial overlaps) ---------- */
 
 const rand = (min, max) => min + Math.random() * (max - min);
@@ -309,14 +354,18 @@ function boundsAt(z) {
 
 function spawnDuck() {
   const duck = makeDuck();
-  const scale = rand(...CONFIG.duckSize);
+  // the first few wear a headset; they are bigger and nearer, so it can be seen
+  const gamer = duckTemplate && ducks.length < CONFIG.headsets;
+  if (gamer) duck.add(makeHeadset());
+  const [small, big] = CONFIG.duckSize;
+  const scale = rand(gamer ? small + (big - small) * 0.6 : small, big);
   duck.scale.setScalar(scale);
 
   const radius = 1.0 * scale; // rough bounding sphere of the duck
 
   // rejection-sample a spawn spot that doesn't overlap the others
   for (let tries = 0; tries < 40; tries++) {
-    const z = rand(CONFIG.depth[0], CONFIG.depth[1]);
+    const z = rand(gamer ? -1.4 : CONFIG.depth[0], CONFIG.depth[1]);
     const b = boundsAt(z);
     duck.position.set(
       rand(-b.halfW + radius, b.halfW - radius),
@@ -327,12 +376,13 @@ function spawnDuck() {
   }
 
   // spawn in a completely random orientation — ducks tumble freely
-  duck.rotation.set(rand(-0.4, 0.4), rand(0, Math.PI * 2), rand(-0.4, 0.4));
+  duck.rotation.set(rand(-0.4, 0.4), gamer ? Math.PI / 2 + rand(-0.9, 0.9) : rand(0, Math.PI * 2), rand(-0.4, 0.4));
   duck.userData = {
     vel: new THREE.Vector3(rand(-0.5, 0.5), rand(-0.3, 0.3), rand(-0.2, 0.2)),
     angVel: new THREE.Vector3(rand(-0.7, 0.7), rand(-0.7, 0.7), rand(-0.7, 0.7)),
     radius,
     scale,
+    gamer,
     poked: Infinity, // seconds since the last click on this duck
     mass: scale * scale * scale,
     phase: rand(0, Math.PI * 2),
@@ -530,6 +580,277 @@ function updateDust(t, dt) {
   dust.geometry.attributes.position.needsUpdate = true;
 }
 
+/* ---------- wireframe grid ----------
+   The floor of an empty 3D scene, curving up into a back wall like a studio
+   backdrop, that behaves like water: the cursor presses a dent into it, clicks send
+   out rings, ducks leave wakes. It is one flat mesh and one draw call. The height of
+   every point follows a simple wave equation on the CPU; the lines are drawn by the
+   fragment shader. */
+const GRID = {
+  floor: -5.6, // height of the floor
+  front: 4, // z where it starts, below the window
+  bend: -10, // z where it starts to curve up
+  radius: 7, // of that curve
+  top: 17, // height of the wall
+  line: 1.5, // distance between lines
+  step: isMobile ? 0.5 : 0.4, // distance between simulated points
+  speed: 7.5, // of the waves
+  damping: 0.75, // lower = rings travel further
+  settle: 2.2, // pull back to flat
+  press: 1.5, // depth of the dent under the cursor
+  pressSize: 1.15,
+  click: 42, // speed of the drop
+  duckPress: 0.6,
+  scroll: 0.0035, // how far the lines slide per scrolled px
+};
+
+// The side view of the surface: position and normal at a distance v along it.
+const GRID_FLAT = GRID.front - GRID.bend;
+const GRID_CURVE = (GRID.radius * Math.PI) / 2;
+const GRID_LENGTH = GRID_FLAT + GRID_CURVE + GRID.top - (GRID.floor + GRID.radius);
+function gridProfile(v, out) {
+  if (v < GRID_FLAT) {
+    out.y = GRID.floor; out.z = GRID.front - v; out.ny = 1; out.nz = 0;
+  } else if (v < GRID_FLAT + GRID_CURVE) {
+    const a = (v - GRID_FLAT) / GRID.radius;
+    out.ny = Math.cos(a); out.nz = Math.sin(a);
+    out.y = GRID.floor + GRID.radius * (1 - out.ny); out.z = GRID.bend - GRID.radius * out.nz;
+  } else {
+    out.y = GRID.floor + GRID.radius + v - GRID_FLAT - GRID_CURVE; out.z = GRID.bend - GRID.radius; out.ny = 0; out.nz = 1;
+  }
+  return out;
+}
+const _profile = { y: 0, z: 0, ny: 0, nz: 0 };
+
+// The point on the surface closest to (y, z), as a distance along it; returns [v, distance].
+function nearestOnGrid(y, z) {
+  const cy = GRID.floor + GRID.radius;
+  if (z >= GRID.bend) {
+    const wall = z - (GRID.bend - GRID.radius);
+    if (y - GRID.floor <= wall || y < cy) return [GRID.front - z, y - GRID.floor];
+    return [GRID_FLAT + GRID_CURVE + y - cy, wall];
+  }
+  if (y >= cy) return [GRID_FLAT + GRID_CURVE + y - cy, z - (GRID.bend - GRID.radius)];
+  const a = Math.atan2(GRID.bend - z, cy - y);
+  return [GRID_FLAT + a * GRID.radius, GRID.radius - Math.hypot(GRID.bend - z, cy - y)];
+}
+
+// The point of the surface under a screen position (-1 … 1), or null.
+const _ray = new THREE.Vector3();
+function gridUnder(x, y) {
+  _ray.set(x, y, 0.5).unproject(camera).sub(camera.position);
+  const slope = _ray.y / -_ray.z;
+  const c = camera.position;
+  const above = (v) => {
+    gridProfile(v, _profile);
+    return (_profile.y - c.y) / (c.z - _profile.z) - slope;
+  };
+  let low = 0;
+  let high = GRID_LENGTH;
+  if (above(low) > 0 || above(high) < 0) return null;
+  for (let i = 0; i < 18; i++) {
+    const mid = (low + high) / 2;
+    if (above(mid) < 0) low = mid;
+    else high = mid;
+  }
+  gridProfile(low, _profile);
+  return { u: c.x + (_ray.x / -_ray.z) * (c.z - _profile.z), v: low };
+}
+
+const grid = CONFIG.grid && (() => {
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      slide: { value: 0 },
+      cursor: { value: new THREE.Vector3() }, // place on the surface, and strength
+      px: { value: 1 }, // canvas pixels per CSS pixel
+    },
+    vertexShader: `
+      attribute vec2 place; // across, along
+      attribute float height;
+      varying vec2 vPlace;
+      varying float vHeight;
+      void main() {
+        vPlace = place;
+        vHeight = height;
+        gl_Position = projectionMatrix * viewMatrix * vec4(position + normal * height, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float slide, px;
+      uniform vec3 cursor;
+      varying vec2 vPlace;
+      varying float vHeight;
+      void main() {
+        vec2 at = (vPlace - vec2(0.0, slide)) / ${GRID.line.toFixed(2)};
+        vec2 perPixel = max(fwidth(at), 1e-5);
+        vec2 off = abs(fract(at - 0.5) - 0.5) / perPixel; // pixels to the nearest lines
+        vec2 near = 1.0 - smoothstep(px * 0.5 - 0.5, px * 0.5 + 0.7, off);
+        near *= 1.0 - smoothstep(0.12, 0.4, perPixel); // too dense to draw: fade, don't flicker
+        float line = max(near.x, near.y);
+        float dot = 1.0 - smoothstep(px * 1.4 - 0.5, px * 1.4 + 0.7, length(off));
+
+        float along = vPlace.y / ${GRID_LENGTH.toFixed(2)};
+        float fade = smoothstep(0.02, 0.2, along) * (1.0 - 0.55 * smoothstep(0.35, 1.0, along));
+        float glow = 1.0 - smoothstep(0.0, 5.0, distance(vPlace, cursor.xy));
+        float wave = clamp(abs(vHeight) * 2.4, 0.0, 1.0);
+
+        // still: dim and warm grey. Crests light up yellow, troughs red.
+        vec3 color = mix(vec3(0.62, 0.6, 0.56), vHeight > 0.0 ? vec3(0.97, 0.82, 0.38) : vec3(0.88, 0.2, 0.16), min(1.0, wave * 1.6));
+        float alpha = line * (0.15 + 0.6 * wave + 0.22 * glow * glow * cursor.z);
+        if (dot > 0.0) {
+          color = mix(color, vec3(0.97, 0.82, 0.38), dot * 0.7);
+          alpha = max(alpha, dot * (0.3 + 0.5 * wave + 0.3 * glow * cursor.z));
+        }
+        alpha *= fade;
+        gl_FragColor = vec4(color * alpha, alpha);
+      }`,
+    side: THREE.DoubleSide,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    // Painted underneath whatever the canvas already holds: behind the ducks' soft
+    // blurred edges too.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneMinusDstAlphaFactor,
+    blendDst: THREE.OneFactor,
+  });
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2; // last
+  mesh.layers.set(DUST_LAYER);
+  scene.add(mesh);
+
+  const g = { mesh, uniforms: material.uniforms, cols: 0, rows: Math.round(GRID_LENGTH / GRID.step) + 1, last: null };
+  g.dv = GRID_LENGTH / (g.rows - 1);
+  // just wide enough for the window, so a phone simulates far fewer points
+  g.build = () => {
+    const half = Math.tan(fovRad / 2) * (CAM_Z - GRID.bend + GRID.radius) * safeAspect() + 1.5;
+    const cols = Math.min(220, Math.ceil((half * 2) / GRID.step) + 1);
+    if (cols === g.cols) return;
+    g.cols = cols;
+    g.left = (-(cols - 1) * GRID.step) / 2;
+    const count = cols * g.rows;
+    const position = new Float32Array(count * 3);
+    const normal = new Float32Array(count * 3);
+    const place = new Float32Array(count * 2);
+    const index = [];
+    for (let r = 0; r < g.rows; r++) {
+      const p = gridProfile(r * g.dv, _profile);
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        const x = g.left + c * GRID.step;
+        position.set([x, p.y, p.z], i * 3);
+        normal.set([0, p.ny, p.nz], i * 3);
+        place.set([x, r * g.dv], i * 2);
+        if (r && c) index.push(i - cols - 1, i - cols, i, i - cols - 1, i, i - 1);
+      }
+    }
+    mesh.geometry.dispose();
+    mesh.geometry = new THREE.BufferGeometry();
+    mesh.geometry.setIndex(index);
+    mesh.geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+    mesh.geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+    mesh.geometry.setAttribute("place", new THREE.BufferAttribute(place, 2));
+    g.height = new THREE.BufferAttribute(new Float32Array(count), 1);
+    g.height.setUsage(THREE.DynamicDrawUsage);
+    mesh.geometry.setAttribute("height", g.height);
+    g.speed = new Float32Array(count);
+  };
+  g.build();
+  return g;
+})();
+
+// Run fn(index, weight 0 … 1) for the points in a soft circle around a place.
+function gridAround(u, v, radius, fn) {
+  const reach = radius * 2;
+  const c0 = Math.max(1, Math.ceil((u - reach - grid.left) / GRID.step));
+  const c1 = Math.min(grid.cols - 2, Math.floor((u + reach - grid.left) / GRID.step));
+  const r0 = Math.max(1, Math.ceil((v - reach) / grid.dv));
+  const r1 = Math.min(grid.rows - 2, Math.floor((v + reach) / grid.dv));
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      const du = (grid.left + c * GRID.step - u) / radius;
+      const dv = (r * grid.dv - v) / radius;
+      const d = du * du + dv * dv;
+      if (d < 4) fn(r * grid.cols + c, Math.exp(-d * 1.6));
+    }
+  }
+}
+
+// Push the surface down to a depth, as something resting on it would.
+function pressGrid(u, v, radius, depth, amount) {
+  const h = grid.height.array;
+  gridAround(u, v, radius, (i, w) => {
+    const target = -depth * w;
+    if (h[i] <= target) return; // already deeper
+    h[i] += (target - h[i]) * amount * w;
+    grid.speed[i] *= 1 - amount * w;
+  });
+}
+
+// A drop: the middle is knocked down and the ring travels outwards.
+function splashGrid(u, v, strength) {
+  if (!grid || reducedMotion) return;
+  // down in the middle, up around it, so the ring has a crest as well as a trough
+  gridAround(u, v, 1.6, (i, w) => {
+    const change = strength * w * (1 + Math.log(w));
+    grid.speed[i] = Math.max(-strength, Math.min(strength, grid.speed[i] - change)); // however often you click
+  });
+}
+
+function updateGrid(dt) {
+  if (!grid) return;
+  const { uniforms, cols, rows, speed } = grid;
+  const h = grid.height.array;
+  uniforms.px.value = backRenderer.getPixelRatio();
+
+  // scrolling moves the lines along the surface, slower than the page
+  if (!reducedMotion) uniforms.slide.value += (scrollY * GRID.scroll - uniforms.slide.value) * (1 - Math.exp(-10 * dt));
+
+  // the cursor drags its dent along; fast moves are filled in between two frames
+  const spot = mouseActive && !reducedMotion ? gridUnder(mouseNDC.x, mouseNDC.y) : null;
+  const light = uniforms.cursor.value;
+  if (spot) {
+    const from = grid.last || spot;
+    const du = spot.u - from.u;
+    const dv = spot.v - from.v;
+    const n = Math.min(14, Math.ceil(Math.hypot(du, dv) / 0.5) || 1);
+    const amount = 1 - Math.exp(-14 * dt);
+    for (let k = 1; k <= n; k++) pressGrid(from.u + (du * k) / n, from.v + (dv * k) / n, GRID.pressSize, GRID.press, amount);
+    light.x = spot.u;
+    light.y = spot.v;
+  }
+  grid.last = spot;
+  light.z += ((spot ? 1 : 0) - light.z) * (1 - Math.exp(-6 * dt));
+
+  // ducks press it too, the closer the deeper
+  for (const duck of ducks) {
+    const { x, y, z } = duck.position;
+    const r = duck.userData.radius;
+    const [v, distance] = nearestOnGrid(y, z);
+    const depth = GRID.duckPress * r * Math.exp(-Math.max(0, distance - r) / 1.3);
+    if (depth > 0.04) pressGrid(x, v, r * 0.9, depth, 1 - Math.exp(-8 * dt));
+  }
+
+  // the wave equation: every point is pulled towards the average of its neighbours
+  const steps = Math.max(1, Math.ceil(dt * 60 - 0.01));
+  const step = dt / steps;
+  const k = (GRID.speed / GRID.step) ** 2 * step;
+  const keep = Math.exp(-GRID.damping * step);
+  for (let n = 0; n < steps; n++) {
+    for (let r = 1; r < rows - 1; r++) {
+      // waves run out near the edges instead of bouncing back
+      const edgeRow = Math.min(r, rows - 1 - r) < 6 ? 0.93 : 1;
+      for (let c = 1, i = r * cols + 1; c < cols - 1; c++, i++) {
+        const edge = c < 6 || c > cols - 7 ? 0.93 : edgeRow;
+        const around = h[i - 1] + h[i + 1] + h[i - cols] + h[i + cols] - 4 * h[i];
+        speed[i] = (speed[i] + around * k - h[i] * GRID.settle * step) * keep * edge;
+      }
+    }
+    for (let i = 0; i < h.length; i++) h[i] += speed[i] * step;
+  }
+  grid.height.needsUpdate = true;
+}
+
 /* ---------- input: cursor + scroll ---------- */
 
 const mouseNDC = new THREE.Vector2(10, 10); // offscreen until first move
@@ -545,6 +866,7 @@ addEventListener("pointermove", (e) => {
   mouseActive = true;
 });
 addEventListener("pointerleave", () => (mouseActive = false));
+document.documentElement.addEventListener("pointerleave", () => (hoverTarget = null)); // left the window
 // touch has no hover: when the finger lifts, the "cursor" is gone — without
 // this a single tap would push ducks away from that spot forever
 addEventListener("pointerup", (e) => {
@@ -568,6 +890,7 @@ addEventListener("resize", () => {
   frontRenderer.setSize(innerWidth, innerHeight);
   frontEmpty = false; // resizing wiped it
   lens.resize();
+  if (grid) grid.build();
 });
 
 /* ---------- text / content avoidance ----------
@@ -945,6 +1268,7 @@ function pokeDuck(duck) {
   d.poked = 0;
   tmp.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
   d.angVel.addScaledVector(tmp, CONFIG.pokeSpin);
+  splashGrid(duck.position.x, nearestOnGrid(duck.position.y, duck.position.z)[0], GRID.click * 0.8);
   addRipple(duck, 0);
   if (!reducedMotion) addRipple(duck, 0.16);
 }
@@ -966,8 +1290,98 @@ function updateSquash(duck, dt) {
 addEventListener("click", (e) => {
   if (!e.detail) return; // keyboard-triggered clicks have no position
   const duck = duckAt(e.clientX, e.clientY, e.target);
-  if (duck) pokeDuck(duck);
+  if (duck) return pokeDuck(duck);
+  if (!grid || (e.target instanceof Element && e.target.closest(DUCK_BLOCKERS))) return;
+  const spot = gridUnder((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+  if (spot) splashGrid(spot.u, spot.v, GRID.click);
 });
+
+/* ---------- selection box ----------
+   Point at a duck and corner brackets snap around it, like a selected object in a
+   3D editor. It hints that ducks can be clicked. One box is enough: it moves to
+   whichever duck is under the cursor, and turns and squashes along with it. */
+const selection = (() => {
+  const LINE = 2; // px
+  const box = new THREE.Box3().setFromObject(makeDuck(), true); // of a duck at scale 1
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const arm = Math.min(size.x, size.y, size.z) * 0.26;
+
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xfff6dc, transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false,
+  });
+  const bars = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, 24); // 3 at each corner
+  bars.frustumCulled = false;
+  bars.renderOrder = 3; // over the grid
+  bars.position.copy(center);
+  const holder = new THREE.Group();
+  holder.add(bars);
+  holder.visible = false;
+  scene.add(holder);
+
+  let duck = null;
+  let shown = 0; // 0 … 1
+  let speed = 0;
+  const at = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
+  const noTurn = new THREE.Quaternion();
+
+  // bars keep the same width on screen, however far or big the duck is
+  function fit() {
+    const pxSize = (2 * Math.tan(fovRad / 2) * (CAM_Z - duck.position.z)) / innerHeight;
+    const width = (LINE * pxSize) / duck.userData.scale;
+    let n = 0;
+    for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
+      for (const axis of ["x", "y", "z"]) {
+        at.set((x * size.x) / 2, (y * size.y) / 2, (z * size.z) / 2);
+        at[axis] -= Math.sign(at[axis]) * (arm / 2 - width / 2);
+        scale.setScalar(width);
+        scale[axis] = arm;
+        bars.setMatrixAt(n++, matrix.compose(at, noTurn, scale));
+      }
+    }
+    bars.instanceMatrix.needsUpdate = true;
+  }
+
+  return {
+    holder,
+    get duck() { return duck; },
+    update(over, dt) {
+      if (over && over !== duck) {
+        duck = over;
+        shown = speed = 0;
+        fit();
+      }
+      if (!duck) return;
+      if (reducedMotion) {
+        shown += ((over ? 1 : 0) - shown) * (1 - Math.exp(-12 * dt));
+      } else if (over) {
+        const h = dt / 4; // a quick spring: closes in, a touch too far, and settles
+        for (let i = 0; i < 4; i++) {
+          speed += ((1 - shown) * 420 - speed * 26) * h;
+          shown += speed * h;
+        }
+      } else {
+        speed = 0;
+        shown *= Math.exp(-14 * dt);
+      }
+      if ((!over && shown < 0.02) || !ducks.includes(duck)) {
+        duck = null;
+        holder.visible = false;
+        return;
+      }
+      holder.visible = true;
+      holder.position.copy(duck.position);
+      holder.quaternion.copy(duck.quaternion);
+      holder.scale.copy(duck.scale).multiplyScalar(1.06 + (reducedMotion ? 0 : (1 - shown) * 0.4));
+      material.opacity = Math.max(0, Math.min(1, shown));
+      // on the same canvases as the duck itself
+      bars.layers.set(SHARP_LAYER);
+      if (duck.userData.front > 0) bars.layers.enable(FRONT_LAYER);
+    },
+  };
+})();
 
 /* ---------- physics ---------- */
 
@@ -999,6 +1413,14 @@ function rightDuck(duck, t, dt) {
   const k = Math.max(0, 1 - CONFIG.rightingDamping * grip * dt);
   d.angVel.x *= k;
   d.angVel.z *= k;
+
+  // ducks in a headset look around in the visitor's direction, so it can be seen
+  if (d.gamer) {
+    _up.set(-1, 0, 0).applyQuaternion(duck.quaternion); // where it looks
+    const turn = Math.sin(t * 0.23 + d.wanderSeed) * 0.9 - Math.atan2(_up.x, _up.z);
+    d.angVel.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * 1.3 * grip * dt;
+    d.angVel.y *= Math.max(0, 1 - grip * dt);
+  }
 }
 
 function applyForces(duck, t, dt) {
@@ -1104,6 +1526,7 @@ function collideWalls(duck) {
   }
 
   const b = boundsAt(duck.position.z);
+  const bottom = grid ? Math.max(-b.halfH, GRID.floor) : -b.halfH; // they float on the grid
 
   if (duck.position.x > b.halfW - r) {
     duck.position.x = b.halfW - r;
@@ -1116,8 +1539,8 @@ function collideWalls(duck) {
   if (duck.position.y > b.halfH - r) {
     duck.position.y = b.halfH - r;
     d.vel.y = -Math.abs(d.vel.y) * CONFIG.restitution;
-  } else if (duck.position.y < -b.halfH + r) {
-    duck.position.y = -b.halfH + r;
+  } else if (duck.position.y < bottom + r) {
+    duck.position.y = bottom + r;
     d.vel.y = Math.abs(d.vel.y) * CONFIG.restitution;
   }
 
@@ -1197,16 +1620,18 @@ function tick(now = performance.now()) {
 
   mouseStir *= Math.exp(-3 * dt); // the water calms once the cursor slows
 
-  // pointer cursor over a duck hints that it can be clicked
-  if (frameCount % 6 === 0) {
-    const over =
-      mouseActive && hoverTarget &&
-      duckAt((mouseNDC.x * 0.5 + 0.5) * innerWidth, (-mouseNDC.y * 0.5 + 0.5) * innerHeight, hoverTarget);
-    document.body.style.cursor = over ? "pointer" : "";
-  }
+  // the box and a pointer cursor hint that a duck can be clicked
+  const over =
+    mouseActive && hoverTarget
+      ? duckAt((mouseNDC.x * 0.5 + 0.5) * innerWidth, (-mouseNDC.y * 0.5 + 0.5) * innerHeight, hoverTarget)
+      : null;
+  selection.update(over, dt);
+  const pointer = over ? "pointer" : "";
+  if (document.body.style.cursor !== pointer) document.body.style.cursor = pointer;
 
   // dust shares the ducks' 3D space and forces (wander / cursor / scroll)
   updateDust(t, dt);
+  updateGrid(dt);
 
   // soft camera parallax toward the mouse
   // (centred until there is one: mouseNDC starts far offscreen)
@@ -1224,4 +1649,4 @@ function tick(now = performance.now()) {
 tick(); // draws the first frame immediately
 
 // debug handle + secret-mode API (harmless in production)
-window.__bg3d = { scene, camera, backRenderer, frontRenderer, ducks, dust, useEnvironment, lens, watchPace, pace, CONFIG, setDuckCount, pokeDuck };
+window.__bg3d = { scene, camera, backRenderer, frontRenderer, ducks, dust, selection, grid, GRID, updateGrid, gridUnder, gridProfile, splashGrid, nearestOnGrid, useEnvironment, lens, watchPace, pace, CONFIG, setDuckCount, pokeDuck };
